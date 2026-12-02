@@ -1,6 +1,6 @@
 TabWon — Help Guide
 
-Version: 1.00.3
+Version: 1.00.4
 
 
 === About this guide
@@ -73,7 +73,8 @@ The full list is also in *⚙ → Keyboard shortcuts* (F1).
   f) *Ctrl+M* — Functions (ƒ);
   g) *Ctrl+F* — find in table;  *F3* — find next;
   h) *Ctrl+Z / Ctrl+Y* — undo / redo;
-  i) *Ctrl + / Ctrl − / Ctrl+0* — table zoom.
+  i) *Ctrl + / Ctrl − / Ctrl+0* — table zoom;
+  j) *Ctrl+C* — copy the selected range;  *Ctrl+A* — select everything.
 
 *General*
 
@@ -143,6 +144,10 @@ name.
 
 The color mode (light, dark or automatic) is chosen in
 *⚙ → Settings → Appearance*.
+
+The *DEF file* and *saved query* lists open taller and colored by
+group: DEFs by the start of the name (before the first space, "_" or
+"-") and queries by the team identifier.
 
 *Fun fact:* double-click the logo.
 
@@ -311,6 +316,16 @@ appear.
 *How to remove a filter:* select it in "Active" and click "▲ Remove".
 It goes back to "Available" without a filter.
 
+*Check several items at once:* in the filter's "Find", separate the
+terms with *;* — for example, two codes and part of a name. Typing *;*
+checks the previous term; pasting a list (separated by ; or a column
+copied from Excel) checks them all. Once terms have been checked,
+*Enter* checks the last term typed. Each term checks every item with
+that code or word; if there is none, it checks the items that contain
+the text. Terms not found are shown in red. Without *;*, Find works as
+always. The feature and the separator can be changed in the Advanced
+settings.
+
 *Unclassified:* next to the log, choose how to handle records whose
 codes are not in the CNV:
 
@@ -334,6 +349,10 @@ see categories that had no records.
 
 *Example:* if a category has 0 records and "Ignore zeros" is unchecked,
 it shows up with 0 in every column. When checked, it is left out.
+
+As in TabWin, the columns' "Ignore zeros" applies only to the
+categories of the column variable. Increment columns always
+appear, even when they are zero.
 
 
 === Run Tabulation
@@ -387,6 +406,13 @@ text color, show/hide TOTAL and the Total tabulado column).
 *Copying a part:* *double-click a cell* to select the text or value
 and copy just a part (Ctrl+C). Nothing changes in the table. The right
 click menu also has *📋 Copy value*.
+
+*Select and copy a range:* click a cell and drag (or use *Shift +
+click*) to select a block, as in Excel. Click the *row numbers* or the
+*column letters* to select whole rows or columns, and *Ctrl+A* selects
+everything. *Ctrl+C* (or right button → *📋 Copy selection*) copies only
+that range as plain text, with columns separated by tabs, ready to
+paste into a spreadsheet. *Esc* clears the selection.
 
 
 === How to read the table
@@ -1085,6 +1111,8 @@ Colors tab).
      editors, the SQL Consultant and the converter; allow renaming and
      deleting saved queries; list of identifiers (one per line); allow
      saving XLSX and CSV in the TabWon and TabWin folders;
+     in the *Selection filter*, turn checking several items on or off
+     and choose the separator (default *;*);
   c) *Colors* — available palettes (check and sort), default palette
      and default mode;
   d) *Users* — list of who has saved preferences, with the option to
@@ -1166,6 +1194,10 @@ folders listed in line A of the DEFs in the TabWin folder:
      "⚠ Fix location…" to move, rename or delete them;
   e) Import, rename, copy, move and delete files;
   f) Click the headings to sort (newest first).
+  g) When creating a DBC, TabWon already builds its *Parquet cache*, so
+     the first tabulation of that file is faster;
+  h) The extension follows the case of the original: *.dbf* becomes
+     *.dbc* and *.DBF* becomes *.DBC* (and vice versa).
 
 Fast conversion uses *TabWonDBC.exe 2.2* (TabWon_configs folder).
 Without it, the conversion is done in Python, much slower.

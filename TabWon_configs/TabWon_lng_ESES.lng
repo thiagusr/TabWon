@@ -23,7 +23,7 @@
 
 [idioma]
 Idioma_nome = "Español (Latinoamérica)"
-Idioma_versao = "1.00.3"
+Idioma_versao = "1.00.4"
 
 # ----------------------------------------------------------------------
 # TEXTOS GENERALES, BOTONES Y MENSAJES
@@ -1731,3 +1731,25 @@ TX_NOV_CNV_QUEBRADA                 = "Editor de CNV: los saltos de línea pegad
 TX_NOV_CNVS_DEF_ORDEM               = "Editor de CNV: la lista de CNV usados por el DEF queda en orden alfabético, y la lista de líneas mantiene la posición al agregar o cambiar ítems."
 TX_NOV_LOG_ROLAGEM                  = "El cuadro del log en la pantalla inicial mantiene la posición mientras se arma la consulta."
 TX_NOV_DBF_CODIGO_DESCRICAO         = "Los ítems del DEF con tabla DBF muestran \"código - descripción\" (ej.: 04 - Procedimentos cirúrgicos) en la tabulación y en las selecciones; los logs que traen solo la descripción siguen funcionando."
+
+# ----------------------------------------------------------------------
+# VERSIÓN 1.00.4
+# ----------------------------------------------------------------------
+[versao_1_00_4]
+MSG_GERANDO_CACHE_PARQUET           = "Generando la caché Parquet {1}/{2}: {3}"
+GR_FILTRO_DAS_SELECOES              = "Filtro de las selecciones"
+CK_MARCAR_VARIOS_SEPARADOS          = "Marcar varios ítems al escribir o pegar textos separados por:"
+TT_MARCAR_VARIOS_SEPARADOS          = "Ej.: código 1, código 2 y parte de un nombre, separados por el carácter al lado, marcan de una vez todos los ítems encontrados"
+TT_UM_CARACTERE_SEPARADOR           = "Un carácter (predeterminado ;). No uses letras, números, espacio ni #."
+LB_DICA_SEPARE_COM                  = "Consejo: separa con {1} para marcar varios ítems de una vez (códigos o partes de los nombres)."
+LB_ITENS_MARCADOS_POR_TERMOS        = "✓ {1} ítem(s) marcado(s) por {2} término(s)."
+LB_ITENS_MARCADOS_NAO_ENCONTRADO    = "✓ {1} ítem(s) marcado(s) por {2} término(s).   No encontrado: {3}"
+MN_COPIAR_SELECAO_CTRL_C            = "📋 Copiar selección ({1} × {2})  Ctrl+C"
+TX_NOV_INCREMENTOS_ZERADOS          = "Las columnas de incremento en cero aparecen como en TabWin: el \"Ignorar ceros\" de las columnas vale solo para las categorías de la variable de columna."
+TX_NOV_CONVERSOR_PARQUET            = "Conversor DBF ⟺ DBC: al generar el DBC, TabWon ya crea la caché Parquet, y la extensión sigue las mayúsculas y minúsculas del archivo original (dbf → dbc, DBF → DBC)."
+TX_NOV_LISTAS_DEF_CONSULTAS         = "Las listas de archivos DEF y de consultas guardadas son más altas y están coloreadas por grupo (prefijo del nombre del DEF e identificador de la consulta), y acompañan el cambio entre modo claro y oscuro."
+TX_NOV_SELECAO_MULTIPLA             = "En el filtro de las selecciones, los textos separados por ; (escritos o pegados) marcan varios ítems de una vez; la función y el separador se pueden cambiar en la Configuración avanzada."
+TX_NOV_SELECAO_CELULAS              = "En la tabla de resultados se puede seleccionar un rango (arrastrando, con Shift, por los números de las filas o por las letras de las columnas) y copiarlo con Ctrl+C o con el botón derecho, como texto tabulado."
+TX_COPIAR_TRECHO_SELECIONADO        = "Copiar el rango seleccionado de la tabla"
+TX_SELECIONAR_TABELA_INTEIRA        = "Seleccionar toda la tabla"
+TX_NOV_DISCRIMINAR_NULOS            = "Modo Discriminar: los campos sin valor aparecen como \"(em branco)\" y ya no interrumpen la tabulación cuando también hay códigos inválidos."

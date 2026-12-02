@@ -7,6 +7,7 @@ import importlib
 import subprocess
 import tempfile
 import threading
+import types
 import tkinter as tk
 import tkinter.font as tkfont
 import hashlib
@@ -65,7 +66,7 @@ class _DuckDBSobDemanda:
 
 duckdb = _DuckDBSobDemanda()
 
-VERSAO = "1.00.3"
+VERSAO = "1.00.4"
 COR_FUNDO = "#F5F5F5"
 COR_SUPER_LOG = "#1565C0"
 COR_TRAVADO = "#ECECEC"
@@ -220,6 +221,10 @@ tabwin =              # Pasta do TabWin: DEFs, CNVs, consultas salvas e preferê
 
 [exportacao]
 pastatabwon = 0       # 1|0 permite salvar XLSX e CSV na pasta do TabWon e na pasta do TabWin (e subpastas); 0 = não permite
+
+[selecoes]
+multipla = 1          # 1|0 no filtro das seleções, textos separados pelo separador marcam vários itens de uma vez
+separador = ;         # caractere que separa os itens digitados ou colados (não use # nem espaço)
 """
 MODOS_COR = {"claro": "Claro", "escuro": "Escuro", "sistema": "Automático (conforme o sistema)"}
 MODOS_COR_NUM = {"claro": "1", "escuro": "0", "sistema": "2"}
@@ -2102,6 +2107,23 @@ TEXTOS_PT = {
     'TX_NOV_CNVS_DEF_ORDEM': 'Editor de CNV: a lista de CNVs usados pelo DEF fica em ordem alfabética, e a lista de linhas mantém a posição de rolagem ao incluir ou alterar itens.',
     'TX_NOV_LOG_ROLAGEM': 'O quadro do log na tela inicial mantém a posição de rolagem enquanto a consulta é montada.',
     'TX_NOV_DBF_CODIGO_DESCRICAO': 'Itens do DEF com tabela DBF mostram "código - descrição" (ex.: 04 - Procedimentos cirúrgicos) na tabulação e nas seleções; logs que trazem só a descrição continuam funcionando.',
+    'MSG_GERANDO_CACHE_PARQUET': 'Gerando o cache Parquet {1}/{2}: {3}',
+    'GR_FILTRO_DAS_SELECOES': 'Filtro das seleções',
+    'CK_MARCAR_VARIOS_SEPARADOS': 'Marcar vários itens ao digitar ou colar textos separados por:',
+    'TT_MARCAR_VARIOS_SEPARADOS': 'Ex.: código 1, código 2 e parte de um nome, separados pelo caractere ao lado, marcam de uma vez todos os itens encontrados',
+    'TT_UM_CARACTERE_SEPARADOR': 'Um caractere (padrão ;). Não use letras, números, espaço nem #.',
+    'LB_DICA_SEPARE_COM': 'Dica: separe com {1} para marcar vários itens de uma vez (códigos ou partes dos nomes).',
+    'LB_ITENS_MARCADOS_POR_TERMOS': '✓ {1} item(ns) marcado(s) por {2} termo(s).',
+    'LB_ITENS_MARCADOS_NAO_ENCONTRADO': '✓ {1} item(ns) marcado(s) por {2} termo(s).   Não encontrado: {3}',
+    'MN_COPIAR_SELECAO_CTRL_C': '📋 Copiar seleção ({1} × {2})  Ctrl+C',
+    'TX_NOV_INCREMENTOS_ZERADOS': 'Colunas de incremento zeradas aparecem como no TabWin: o "Ignorar zerados" das colunas vale só para as categorias da variável de coluna.',
+    'TX_NOV_CONVERSOR_PARQUET': 'Conversor DBF ⟺ DBC: ao gerar o DBC, o TabWon já cria o cache Parquet, e a extensão segue as maiúsculas e minúsculas do arquivo original (dbf → dbc, DBF → DBC).',
+    'TX_NOV_LISTAS_DEF_CONSULTAS': 'As listas de arquivos DEF e de consultas salvas ficaram mais altas e coloridas por grupo (prefixo do nome do DEF e identificador da consulta), e acompanham a troca entre modo claro e escuro.',
+    'TX_NOV_SELECAO_MULTIPLA': 'No filtro das seleções, textos separados por ; (digitados ou colados) marcam vários itens de uma vez; o recurso e o separador podem ser alterados nas Configurações avançadas.',
+    'TX_NOV_SELECAO_CELULAS': 'Na tabela de resultados, é possível selecionar um trecho (arrastando, com Shift, pelos números das linhas ou pelas letras das colunas) e copiá-lo com Ctrl+C ou pelo botão direito, como texto tabulado.',
+    'TX_NOV_DISCRIMINAR_NULOS': 'Modo Discriminar: campos sem valor aparecem como "(em branco)" e não interrompem mais a tabulação quando há também códigos inválidos.',
+    'TX_COPIAR_TRECHO_SELECIONADO': 'Copiar o trecho selecionado da tabela',
+    'TX_SELECIONAR_TABELA_INTEIRA': 'Selecionar a tabela inteira',
 }
 
 
@@ -3039,6 +3061,30 @@ def _retematizar(w):
         except Exception: pass
 
 
+def _cores_popdown():
+    if _TEMA["identidade"]: return "#ffffff", "#000000", "#1976d2", "#ffffff"
+    return (_traduzir_cor("f", "#ffffff"), _traduzir_cor("t", "#000000"),
+            _traduzir_cor("f", "#1976d2"), _traduzir_cor("t", "#ffffff"))
+
+
+def _recolorir_popdowns(root):
+    fundo, txt, sel, sel_txt = _cores_popdown()
+    pilha = [root]
+    while pilha:
+        x = pilha.pop()
+        try: pilha.extend(x.winfo_children())
+        except Exception: pass
+        if not isinstance(x, ttk.Combobox): continue
+        lb = f"{x}.popdown.f.l"
+        try:
+            if not int(x.tk.call("winfo", "exists", lb)): continue
+            x.tk.call(lb, "configure", "-background", fundo, "-foreground", txt,
+                      "-selectbackground", sel, "-selectforeground", sel_txt)
+            for i in range(int(x.tk.call(lb, "size"))):
+                x.tk.call(lb, "itemconfigure", i, "-background", "", "-foreground", "")
+        except Exception: pass
+
+
 def _aplicar_estilos_ttk(root):
     try: st = ttk.Style(root)
     except Exception: return
@@ -3058,6 +3104,7 @@ def _aplicar_estilos_ttk(root):
             for op, v in (("background", "#ffffff"), ("foreground", "#000000"),
                           ("selectBackground", "#1976d2"), ("selectForeground", "#ffffff")):
                 root.option_add(f"*TCombobox*Listbox.{op}", v, 80)
+            _recolorir_popdowns(root)
             return
         if st.theme_use() != "clam": st.theme_use("clam")
         fundo, campo, txt = C("#f5f5f5"), C("#ffffff"), T("#000000")
@@ -3089,6 +3136,7 @@ def _aplicar_estilos_ttk(root):
         st.configure("TButton", background=icone, foreground=txt)
         for op, v in (("background", campo), ("foreground", txt), ("selectBackground", sel), ("selectForeground", sel_txt)):
             root.option_add(f"*TCombobox*Listbox.{op}", v, 80)
+        _recolorir_popdowns(root)
     except Exception as ex:
         _log(f"Estilos ttk: {ex}")
 
@@ -3202,6 +3250,14 @@ def _anexar_consultas(texto):
 
 
 HISTORICO_VERSOES = [
+    ("1.00.4", "02/12/2026", [
+        'Colunas de incremento zeradas aparecem como no TabWin: o "Ignorar zerados" das colunas vale só para as categorias da variável de coluna.',
+        'Conversor DBF ⟺ DBC: ao gerar o DBC, o TabWon já cria o cache Parquet, e a extensão segue as maiúsculas e minúsculas do arquivo original (dbf → dbc, DBF → DBC).',
+        'As listas de arquivos DEF e de consultas salvas ficaram mais altas e coloridas por grupo (prefixo do nome do DEF e identificador da consulta), e acompanham a troca entre modo claro e escuro.',
+        'No filtro das seleções, textos separados por ; (digitados ou colados) marcam vários itens de uma vez; o recurso e o separador podem ser alterados nas Configurações avançadas.',
+        'Na tabela de resultados, é possível selecionar um trecho (arrastando, com Shift, pelos números das linhas ou pelas letras das colunas) e copiá-lo com Ctrl+C ou pelo botão direito, como texto tabulado.',
+        'Modo Discriminar: campos sem valor aparecem como "(em branco)" e não interrompem mais a tabulação quando há também códigos inválidos.',
+    ]),
     ("1.00.3", "26/11/2026", [
         'Itens do DEF com tabela DBF (como TB_GRUPO.DBF) comparam o início do campo com o código da tabela, como o TabWin: o grupo 04 reúne os procedimentos 04xxxxxxxx.',
         'Itens do DEF com tabela DBF mostram "código - descrição" (ex.: 04 - Procedimentos cirúrgicos) na tabulação e nas seleções; logs que trazem só a descrição continuam funcionando.',
@@ -3248,7 +3304,8 @@ ATALHOS_TECLADO = [
                    ("Ctrl+Shift+E", "Exportar CSV"), ("Ctrl+G", "Criar gráfico"), ("Ctrl+D", "Detalhes da tabulação"),
                    ("Ctrl+M", "Funções (ƒ)"), ("Ctrl+F", "Buscar na tabela"), ("F3", "Buscar o próximo"),
                    ("Ctrl+Z / Ctrl+Y", "Desfazer / refazer"), ("Ctrl + / Ctrl − / Ctrl+0", "Aumentar, diminuir ou "
-                                                                                          "restaurar a letra da tabela")]),
+                                                                                          "restaurar a letra da tabela"),
+                   ("Ctrl+C", "Copiar o trecho selecionado da tabela"), ("Ctrl+A", "Selecionar a tabela inteira")]),
     ("Geral", [("F1", "Esta lista de atalhos"), ("Ctrl+,", "Configurações"), ("Ctrl+Shift+L", "Rodar consultas em lote"),
                ("Shift + clique na ⚙", "Configurações avançadas"), ("Esc", "Fechar a janela aberta")]),
 ]
@@ -3346,6 +3403,11 @@ def _gravar_pasta_tabwin_ini(valor):
     os.replace(tmp, CONFIG_INI)
 
 
+def _separador_valido(v):
+    v = str(v or "").strip()
+    return v[0] if v and v[0] not in "#" and not v[0].isspace() and not v[0].isalnum() else ";"
+
+
 def _ler_config_ini():
     cfg = {"menu": {"editores": True, "consultorsql": True, "conversor": True},
            "consultas": {"renomear": True, "excluir": True},
@@ -3353,7 +3415,8 @@ def _ler_config_ini():
            "organizacao": {"identificadores": []},
            "idioma": {"idiomas": list(_IDIOMAS_PADRAO), "idiomapadrao": IDIOMA_PADRAO},
            "icones": {"modelos": list(_MODELOS_ICONES_PADRAO), "modelopadrao": MODELO_ICONES_PADRAO},
-           "pastas": {"tabwin": ""}, "exportacao": {"pastatabwon": False}}
+           "pastas": {"tabwin": ""}, "exportacao": {"pastatabwon": False},
+           "selecoes": {"multipla": True, "separador": ";"}}
     if not os.path.exists(CONFIG_INI):
         try:
             os.makedirs(PASTA_CONFIGS, exist_ok=True)
@@ -3430,7 +3493,9 @@ def _ler_config_ini():
     if pad_ic: cfg["icones"]["modelopadrao"] = pad_ic
     cfg["pastas"]["tabwin"] = cp.get("pastas", "tabwin", fallback="").strip().strip('"').strip()
     cfg["exportacao"]["pastatabwon"] = bol("exportacao", "pastatabwon", False)
-    faltam_secoes = [s for s in ("pastas", "exportacao") if not cp.has_section(s)]
+    cfg["selecoes"]["multipla"] = bol("selecoes", "multipla", True)
+    cfg["selecoes"]["separador"] = _separador_valido(cp.get("selecoes", "separador", fallback=";"))
+    faltam_secoes = [s for s in ("pastas", "exportacao", "selecoes") if not cp.has_section(s)]
     if faltam_secoes and os.path.exists(CONFIG_INI):
         try:
             with open(CONFIG_INI, "r", encoding="utf-8-sig") as f: texto_ini = f.read()
@@ -3440,6 +3505,11 @@ def _ler_config_ini():
             if "exportacao" in faltam_secoes:
                 texto_ini = _ini_definir(texto_ini, "exportacao", "pastatabwon", "0",
                                          "1|0 permite salvar XLSX e CSV na pasta do TabWon e na pasta do TabWin (e subpastas); 0 = não permite")
+            if "selecoes" in faltam_secoes:
+                texto_ini = _ini_definir(texto_ini, "selecoes", "multipla", "1",
+                                         "1|0 no filtro das seleções, textos separados pelo separador marcam vários itens de uma vez")
+                texto_ini = _ini_definir(texto_ini, "selecoes", "separador", ";",
+                                         "caractere que separa os itens digitados ou colados (não use # nem espaço)")
             with open(CONFIG_INI, "w", encoding="utf-8", newline="\r\n") as f: f.write(texto_ini.replace("\r\n", "\n"))
         except Exception: pass
     if not cp.has_section("icones") and os.path.exists(CONFIG_INI):
@@ -4564,7 +4634,8 @@ def _tratar_nao_classificados(serie, item, modo):
     if modo == 1:
         return serie.astype(object).where(~inv, ROTULO_NAO_CLASSIFICADOS), [ROTULO_NAO_CLASSIFICADOS], inv
     if modo == 2:
-        bruto = serie[inv].astype(str).str.strip()
+        bruto = serie[inv].astype(object)
+        bruto = bruto.where(bruto.notna(), "").astype(str).str.strip()
         bruto = bruto.where(~bruto.isin(["", "nan", "None", "NaN", "<NA>", "NaT"]), "(em branco)")
         rot = "Não classif. - " + bruto
         nova = serie.astype(object).copy(); nova[inv] = rot
@@ -7159,6 +7230,20 @@ def _converter_dbf_dbc_python(origem, destino, para, ao_progresso=None):
         raise
 
 
+def _acertar_caixa_nome(caminho):
+    pasta, nome = os.path.split(caminho)
+    try: nomes = os.listdir(pasta or ".")
+    except OSError: return caminho
+    if nome in nomes: return caminho
+    atual = next((f for f in nomes if f.lower() == nome.lower()), None)
+    if atual:
+        provisorio = os.path.join(pasta, nome + ".caixa_tabwon")
+        try:
+            os.rename(os.path.join(pasta, atual), provisorio); os.rename(provisorio, caminho)
+        except OSError: pass
+    return caminho
+
+
 def _converter_dbf_dbc(origem, destino, para, cancelado=None, ao_progresso=None):
     if _conversor_tem_dbf():
         tmp = destino + ".tmp_tabwon"
@@ -9160,6 +9245,42 @@ class TabWonApp:
             return bool(ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000)
         except Exception:
             return False
+
+    def _preparar_popdown(self, combo, cor_item):
+        valores = list(combo.cget("values") or ())
+        try:
+            alt = max(18, int(tkfont.nametofont("TkDefaultFont").metrics("linespace")) + 3)
+            livre = self.root.winfo_screenheight() - combo.winfo_rooty() - combo.winfo_height() - 70
+            combo.configure(height=max(10, min(len(valores), 45, livre // alt)))
+        except Exception: pass
+
+        def _colorir():
+            try:
+                lb = f"{combo.tk.eval(f'ttk::combobox::PopdownWindow {combo}')}.f.l"
+                fundo, txt, sel, sel_txt = _cores_popdown()
+                combo.tk.call(lb, "configure", "-background", fundo, "-foreground", txt,
+                              "-selectbackground", sel, "-selectforeground", sel_txt)
+                for i, v in enumerate(valores):
+                    cor = cor_item(i, v, valores)
+                    combo.tk.call(lb, "itemconfigure", i, "-background",
+                                  (cor if _TEMA["identidade"] else _traduzir_cor("f", cor)) if cor else fundo)
+            except Exception: pass
+        combo.after_idle(_colorir)
+
+    def _cor_item_def(self, i, v, valores):
+        if i == 0 or not str(v).strip(): return None
+        def grupo(n): return (re.split(r"[\s_\-.]+", os.path.splitext(str(n))[0].strip()) or [""])[0].upper()
+        grupos = sorted({grupo(x) for x in valores[1:]})
+        return PALETA_PASTEL[grupos.index(grupo(v)) % len(PALETA_PASTEL)]
+
+    def _cor_item_consulta(self, i, v, valores):
+        if i == 0: return None
+        entradas = getattr(self, "saved_logs_entries", None) or []
+        if i - 1 >= len(entradas): return None
+        ident = _separar_nome_consulta(entradas[i - 1].get("nome", ""))[0]
+        idents = list(_ORG["identificadores"])
+        if not ident or ident not in idents: return None
+        return PALETA_PASTEL[idents.index(ident) % len(PALETA_PASTEL)]
 
     def _atualizar_lista_defs(self):
         try:
@@ -11622,6 +11743,16 @@ class TabWonApp:
                           (btn_verificar, nc)):
                 b.config(state="normal" if ok else "disabled")
 
+        substituidos = {}
+
+        def _finalizar_nome(d):
+            antigo = substituidos.pop(d.lower(), None)
+            try:
+                if antigo and os.path.exists(antigo) and os.path.exists(d) and not os.path.samefile(antigo, d):
+                    os.remove(antigo)
+            except OSError: pass
+            _acertar_caixa_nome(d)
+
         def _existente(pasta, nome):
             try:
                 for f in os.listdir(pasta):
@@ -11727,7 +11858,10 @@ class TabWonApp:
                 ex = _existente(pasta, stem + ext)
                 if not ex or (ignorar and os.path.normcase(ex) == os.path.normcase(ignorar)): return alvo
                 r = _perguntar_existente(ex)
-                if r == "sobrescrever": return ex
+                if r == "sobrescrever":
+                    if os.path.basename(ex) != os.path.basename(alvo):
+                        substituidos[alvo.lower()] = ex; return alvo
+                    return ex
                 if r != "renomear": return None
                 novo = _pedir_nome(pasta, stem, ext, prefixos, "Outro nome")
                 if not novo: return None
@@ -11736,7 +11870,8 @@ class TabWonApp:
         def _ext_par(origem, para):
             e = os.path.splitext(origem)[1]
             alvo = ".dbc" if para == "dbc" else ".dbf"
-            return alvo.upper() if e.isupper() else alvo
+            if len(e) != len(alvo): return alvo
+            return "".join(a.upper() if o.isupper() else a for o, a in zip(e, alvo))
 
         def _rodar(tarefas, rotulo):
             if not tarefas: return
@@ -11778,7 +11913,7 @@ class TabWonApp:
             fila = est["fila"]
 
             testar_crc = bool(var_crc.get()) and not sem_teste_forcado
-            testados = []
+            testados = []; com_cache = []
 
             def _trabalho():
                 feitos, erros, motores = [], [], set()
@@ -11802,6 +11937,15 @@ class TabWonApp:
                                     erros.append(f"{os.path.basename(d)}: FALHOU no teste de integridade "
                                                  f"({_detalhe_teste(r)}). Converta novamente.")
                                     continue
+                            if op == "dbc":
+                                fila.put(("etapa", f"Gerando o cache Parquet {k + 1}/{len(tarefas)}: {os.path.basename(d)}"))
+                                try:
+                                    _finalizar_nome(d)
+                                    falhas = _converter_para_cache([d], cancelado=lambda: est["cancelar"])
+                                    if _cache_valido(d): com_cache.append(d)
+                                    elif falhas: _log(f"Cache Parquet não gerado para {d}: {falhas}")
+                                except Exception as ex_c:
+                                    _log(f"Cache Parquet não gerado para {d}: {ex_c}")
                         elif op == "testar":
                             r = _testar_dbc(o, cancelado=lambda: est["cancelar"], ao_progresso=_prog)
                             est.setdefault("resultados_teste", []).append((o, r))
@@ -11818,12 +11962,14 @@ class TabWonApp:
                             except OSError:
                                 _copiar_progresso(o, d, _prog)
                                 os.remove(o)
+                        _finalizar_nome(d)
                         feitos.append(d)
                     except InterruptedError:
                         cancelado = True; break
                     except Exception as ex:
                         erros.append(f"{os.path.basename(o)}: {ex}")
                 if testados: motores.add(f"CRC testado em {len(testados)}")
+                if com_cache: motores.add(f"cache Parquet pronto em {len(com_cache)}")
                 fila.put(("fim", feitos, erros, cancelado, motores))
             threading.Thread(target=_trabalho, daemon=True).start()
             top.after(100, _ouvir)
@@ -13383,11 +13529,14 @@ class TabWonApp:
         self.combo_def = ttk.Combobox(self.frame_top, state="readonly", width=35)
         self.combo_def.pack(side="left", padx=5)
         self.combo_def.bind("<<ComboboxSelected>>", self.on_def_selected)
+        self.combo_def.configure(postcommand=lambda: self._preparar_popdown(self.combo_def, self._cor_item_def))
         tk.Label(self.frame_top, text="│", fg="#CCC", font=("Arial", 12), bg=COR_FUNDO).pack(side="left", padx=5)
         tk.Label(self.frame_top, text="Consultas salvas:", bg=COR_FUNDO).pack(side="left", padx=(10, 0))
         self.combo_logs_salvos = ttk.Combobox(self.frame_top, state="readonly", width=36)
         self.combo_logs_salvos.pack(side="left", padx=5)
         self.combo_logs_salvos.bind("<<ComboboxSelected>>", self.on_log_salvo_selected)
+        self.combo_logs_salvos.configure(postcommand=lambda: self._preparar_popdown(self.combo_logs_salvos,
+                                                                                    self._cor_item_consulta))
         self.combo_logs_salvos['values'] = ["Selecione"]
         self.combo_logs_salvos.current(0)
         self.btn_gerenciar = tk.Button(self.frame_top, text="⚙ Gerenciar",
@@ -15375,6 +15524,13 @@ class TabWonApp:
         lbl_info = tk.Label(top, text="", font=("Arial", 9, "italic"), fg="#555",
                             bg=COR_FUNDO, anchor="w")
         lbl_info.pack(fill="x", padx=15)
+        cfg_sel = (self._cfg or {}).get("selecoes", {})
+        multipla = bool(cfg_sel.get("multipla", True)); sep = _separador_valido(cfg_sel.get("separador", ";"))
+        est_multi = {"usou": False}
+        lbl_multi = tk.Label(top, text=(f"Dica: separe com {sep} para marcar vários itens de uma vez "
+                                        f"(códigos ou partes dos nomes)." if multipla else ""),
+                             font=("Arial", 9), fg="#1565C0", bg=COR_FUNDO, anchor="w", justify="left", wraplength=780)
+        if multipla: lbl_multi.pack(fill="x", padx=15)
         f_op = tk.LabelFrame(top, text=" ☐ Opções (marque para incluir) ",
                              font=("Arial", 10, "bold"), fg="#1565C0", bg="white",
                              padx=8, pady=8)
@@ -15482,7 +15638,57 @@ class TabWonApp:
             _aplicar_wheel(inner_sel, cv2); _aplicar_wheel(cv2, cv2)
             info()
         render_lista(); render_sel()
-        entry_busca.bind("<KeyRelease>", lambda e: render_lista(entry_busca.get()))
+
+        def _achar(termo):
+            tn = " ".join(_normalizar_texto(termo).split())
+            if not tn: return []
+            exatos = [d for d, cods in itens
+                      if tn in {_normalizar_texto(c).strip() for c in cods}
+                      or tn in re.split(r"[^0-9a-z]+", _normalizar_texto(d))]
+            return exatos or [d for d, cods in itens if tn in " ".join(_normalizar_texto(d).split())]
+
+        def _marcar_termos(termos):
+            termos = [x.strip() for x in termos if x.strip()]
+            if not termos: return
+            est_multi["usou"] = True
+            novos, faltou = set(), []
+            for termo in termos:
+                ds = _achar(termo)
+                if not ds: faltou.append(termo); continue
+                for d in ds:
+                    vars_check[d].set(True)
+                    for c in next((cc for dd, cc in itens if dd == d), ()): selecionados.add(c)
+                    novos.add(d)
+            render_sel()
+            msg = f"✓ {len(novos)} item(ns) marcado(s) por {len(termos) - len(faltou)} termo(s)."
+            if faltou: msg += f"   Não encontrado: {', '.join(faltou[:8])}{'…' if len(faltou) > 8 else ''}"
+            lbl_multi.config(text=msg, fg=("#C62828" if faltou else "#2E7D32"))
+
+        def _ao_digitar(e=None):
+            txt = entry_busca.get()
+            if multipla and sep in txt:
+                partes = txt.split(sep)
+                _marcar_termos(partes[:-1])
+                entry_busca.delete(0, tk.END); entry_busca.insert(0, partes[-1].lstrip())
+                txt = entry_busca.get()
+            render_lista(txt)
+
+        def _ao_colar(e=None):
+            if not multipla: return
+            def _depois():
+                txt = entry_busca.get()
+                if sep in txt or "\n" in txt or "\t" in txt:
+                    _marcar_termos(re.split("[" + re.escape(sep) + r"\r\n\t]", txt))
+                    entry_busca.delete(0, tk.END); render_lista("")
+            top.after_idle(_depois)
+
+        def _ao_enter(e=None):
+            if multipla and est_multi["usou"] and entry_busca.get().strip():
+                _marcar_termos([entry_busca.get()]); entry_busca.delete(0, tk.END); render_lista("")
+                return "break"
+        entry_busca.bind("<KeyRelease>", _ao_digitar)
+        entry_busca.bind("<<Paste>>", _ao_colar, add="+")
+        entry_busca.bind("<Return>", _ao_enter)
         fbt = tk.Frame(top, bg=COR_FUNDO, pady=10); fbt.pack(fill="x")
         def confirmar():
             if selecionados: self.filtros_ativos[nome] = set(selecionados)
@@ -15805,7 +16011,7 @@ class TabWonApp:
                 con.close()
                 if pivot_df.empty: raise Exception("O agrupamento resultou em tabela vazia.")
                 if ign_linhas: pivot_df = pivot_df[pivot_df.sum(axis=1) > 0]
-                if ign_colunas: pivot_df = pivot_df.loc[:, pivot_df.sum(axis=0) > 0]
+                if ign_colunas and coluna_info: pivot_df = pivot_df.loc[:, pivot_df.sum(axis=0) > 0]
                 cnv_l = ler_cnv(linha_info["cnv"]) if linha_info.get("cnv") and _cnv_existe(linha_info["cnv"]) else None
                 subtotais = {}
                 if cnv_l and cnv_l["cats"]:
@@ -15831,7 +16037,7 @@ class TabWonApp:
                     atuais = list(pivot_df.columns)
                     pivot_df = pivot_df[sorted(atuais, key=lambda c: (pos_ord.get(c, len(ordem)), atuais.index(c)))]
                 if ign_linhas: pivot_df = pivot_df[pivot_df.sum(axis=1) > 0]
-                if ign_colunas: pivot_df = pivot_df.loc[:, pivot_df.sum(axis=0) > 0]
+                if ign_colunas and coluna_info: pivot_df = pivot_df.loc[:, pivot_df.sum(axis=0) > 0]
                 pivot_df = pivot_df.fillna(0)
                 if len(pivot_df) > 0: pivot_df.loc["TOTAL"] = _somar_sem_subtotais(pivot_df, subtotais)
                 colunas_originais = list(pivot_df.columns); coluna_total = None
@@ -17751,6 +17957,7 @@ class TabWonApp:
 
     def _render_resultado(self):
         if self.frame_tree is None or self.df_resultado is None: return
+        self._sel_cel = None; self._sel_labels = {}; self._sel_bordas = []; self._sel_arrastando = None
         for w in self.frame_tree.winfo_children(): w.destroy()
         p = self.df_resultado
         nome_idx = self.nome_primeira_coluna if self.nome_primeira_coluna else (
@@ -17795,10 +18002,10 @@ class TabWonApp:
         sbx.pack(side="bottom", fill="x"); sby.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         def _on_yscroll(*args):
-            sby.set(*args); self.root.after_idle(self._redesenhar_numeros)
+            sby.set(*args); self.root.after_idle(self._redesenhar_numeros); self.root.after_idle(self._sel_redesenhar)
         self.tree.config(yscrollcommand=_on_yscroll)
         def _on_xscroll(*args):
-            sbx.set(*args); self.root.after_idle(self._redesenhar_letras)
+            sbx.set(*args); self.root.after_idle(self._redesenhar_letras); self.root.after_idle(self._sel_redesenhar)
         self.tree.config(xscrollcommand=_on_xscroll)
         for i_c, c in enumerate(cols):
             texto = str(c)
@@ -17812,6 +18019,20 @@ class TabWonApp:
             self.tree.bind("<ButtonRelease-1>", self._on_heading_release, add="+")
             self.tree.bind("<Button-3>", self._on_tree_right_click, add="+")
             self.tree.bind("<Double-Button-1>", self._on_tree_double_click, add="+")
+            self.tree.bind("<ButtonPress-1>", self._sel_press, add="+")
+            self.tree.bind("<B1-Motion>", self._sel_motion, add="+")
+            self.tree.bind("<ButtonRelease-1>", self._sel_release, add="+")
+            for seq in ("<Control-c>", "<Control-C>", "<Control-Insert>"):
+                self.tree.bind(seq, lambda e: (self._sel_copiar(), "break")[1])
+            for seq in ("<Control-a>", "<Control-A>"):
+                self.tree.bind(seq, lambda e: (self._sel_tudo(), "break")[1])
+            self.tree.bind("<Escape>", lambda e: self._sel_limpar())
+            self.tree.bind("<Configure>", lambda e: self.root.after_idle(self._sel_redesenhar), add="+")
+            for cv_, modo_ in ((cv_numeros, "linhas"), (cv_letras, "colunas")):
+                cv_.bind("<ButtonPress-1>", lambda e, m_=modo_: self._sel_faixa(e, m_, True))
+                cv_.bind("<B1-Motion>", lambda e, m_=modo_: self._sel_faixa(e, m_, False))
+                cv_.bind("<ButtonRelease-1>", lambda e: setattr(self, "_sel_arrastando", None))
+                cv_.bind("<Button-3>", lambda e: self._sel_menu_faixa(e))
         except Exception: pass
         self.tree.tag_configure("total", background="#FFF2CC", font=("Arial", 9, "bold"),
                                  foreground="#000000")
@@ -17875,7 +18096,13 @@ class TabWonApp:
                     m.add_command(label=f"🗑 Excluir linha \"{label_linha}\"",
                                   command=lambda: self._ctx_excluir_linha(label_linha))
             if regiao == "cell" and row_id and col_id:
+                pos = self._sel_pos(event.x, event.y)
+                if pos and not self._sel_contem(pos):
+                    self._sel_cel = {"a": pos, "b": pos}; self._sel_redesenhar()
+                nl, nc = self._sel_dimensoes()
                 m.add_separator()
+                if nl * nc > 1:
+                    m.add_command(label=f"📋 Copiar seleção ({nl} × {nc})  Ctrl+C", command=self._sel_copiar)
                 m.add_command(label="📋 Copiar valor", command=lambda: self._copiar_valor_celula(row_id, col_id))
                 m.add_command(label="🔎 Selecionar texto", command=lambda: self._selecionar_texto_celula(row_id, col_id))
             if getattr(self, "_coluna_total", None) and not getattr(self, "transposto", False):
@@ -17896,6 +18123,201 @@ class TabWonApp:
             try: m.tk_popup(event.x_root, event.y_root)
             finally: m.grab_release()
         except Exception as ex: _log(f"_on_tree_right_click: {ex}")
+
+    def _sel_pos(self, x, y):
+        try:
+            row_id = self.tree.identify_row(y); col_id = self.tree.identify_column(x)
+            if not row_id or not col_id: return None
+            r_ = self.tree.get_children().index(row_id); c_ = int(str(col_id).replace("#", "")) - 1
+            return (r_, c_) if 0 <= c_ < len(self.tree["columns"]) else None
+        except Exception: return None
+
+    def _sel_limites(self):
+        s = getattr(self, "_sel_cel", None)
+        if not s: return None
+        (ra, ca), (rb, cb) = s["a"], s["b"]
+        return min(ra, rb), max(ra, rb), min(ca, cb), max(ca, cb)
+
+    def _sel_contem(self, pos):
+        lim = self._sel_limites()
+        return bool(lim) and lim[0] <= pos[0] <= lim[1] and lim[2] <= pos[1] <= lim[3]
+
+    def _sel_dimensoes(self):
+        lim = self._sel_limites()
+        return (lim[1] - lim[0] + 1, lim[3] - lim[2] + 1) if lim else (0, 0)
+
+    def _sel_limpar(self, *_):
+        self._sel_cel = None; self._sel_redesenhar()
+
+    def _sel_tudo(self):
+        try:
+            n = len(self.tree.get_children()); m = len(self.tree["columns"])
+            if n and m: self._sel_cel = {"a": (0, 0), "b": (n - 1, m - 1)}; self._sel_redesenhar()
+        except Exception: pass
+
+    def _sel_press(self, event):
+        try:
+            if self.tree is None or self.tree.identify_region(event.x, event.y) != "cell": return
+            pos = self._sel_pos(event.x, event.y)
+            if not pos: return
+            self._remover_marca_busca(); self._fechar_selecao_celula()
+            if (event.state & 0x0001) and getattr(self, "_sel_cel", None): self._sel_cel["b"] = pos
+            else: self._sel_cel = {"a": pos, "b": pos}
+            self._sel_arrastando = "celulas"
+            try: self.tree.selection_remove(self.tree.selection())
+            except Exception: pass
+            self.tree.focus_set(); self._sel_redesenhar()
+            return "break"
+        except Exception as ex: _log(f"_sel_press: {ex}")
+
+    def _sel_motion(self, event):
+        if getattr(self, "_sel_arrastando", None) != "celulas" or not getattr(self, "_sel_cel", None): return
+        try:
+            h = self.tree.winfo_height(); w = self.tree.winfo_width()
+            hh = getattr(self, "_altura_cab", HEADING_H) or HEADING_H
+            if event.y > h - 3: self.tree.yview_scroll(1, "units")
+            elif event.y < hh: self.tree.yview_scroll(-1, "units")
+            if event.x > w - 3: self.tree.xview_scroll(1, "units")
+            elif event.x < 1: self.tree.xview_scroll(-1, "units")
+            self.tree.update_idletasks()
+            pos = self._sel_pos(min(max(event.x, 1), w - 2), min(max(event.y, hh + 1), h - 2))
+            if pos and pos != self._sel_cel["b"]:
+                self._sel_cel["b"] = pos; self._sel_redesenhar()
+        except Exception: pass
+        return "break"
+
+    def _sel_release(self, event):
+        if getattr(self, "_sel_arrastando", None) == "celulas":
+            self._sel_arrastando = None; return "break"
+
+    def _sel_faixa(self, event, modo, inicio):
+        try:
+            if self.tree is None: return
+            n = len(self.tree.get_children()); m = len(self.tree["columns"])
+            if not n or not m: return
+            if modo == "linhas":
+                rid = self.tree.identify_row(min(max(event.y, (getattr(self, "_altura_cab", HEADING_H) or HEADING_H) + 1),
+                                                 self.tree.winfo_height() - 2))
+                if not rid: return
+                k = self.tree.get_children().index(rid); a, b = (k, 0), (k, m - 1)
+            else:
+                cid = self.tree.identify_column(min(max(event.x, 1), self.tree.winfo_width() - 2))
+                if not cid: return
+                k = int(str(cid).replace("#", "")) - 1; a, b = (0, k), (n - 1, k)
+            s = getattr(self, "_sel_cel", None)
+            if inicio and not (event.state & 0x0001) or not s or s.get("modo") != modo:
+                self._sel_cel = {"a": a, "b": b, "modo": modo}
+            else:
+                s["b"] = b
+            self._sel_arrastando = modo
+            self._remover_marca_busca(); self._fechar_selecao_celula()
+            self.tree.focus_set(); self._sel_redesenhar()
+        except Exception as ex: _log(f"_sel_faixa: {ex}")
+
+    def _sel_menu_faixa(self, event):
+        if not getattr(self, "_sel_cel", None): return
+        m = tk.Menu(self.root, tearoff=0, font=("Arial", 11))
+        nl, nc = self._sel_dimensoes()
+        m.add_command(label=f"📋 Copiar seleção ({nl} × {nc})  Ctrl+C", command=self._sel_copiar)
+        try: m.tk_popup(event.x_root, event.y_root)
+        finally: m.grab_release()
+
+    def _sel_texto(self):
+        lim = self._sel_limites()
+        if not lim or self.tree is None: return ""
+        filhos = self.tree.get_children(); linhas = []
+        for r_ in range(lim[0], min(lim[1], len(filhos) - 1) + 1):
+            vals = self.tree.item(filhos[r_], "values")
+            linhas.append("\t".join(str(vals[c_]) if c_ < len(vals) else "" for c_ in range(lim[2], lim[3] + 1)))
+        return "\n".join(linhas)
+
+    def _sel_copiar(self):
+        txt = self._sel_texto()
+        if not txt: return
+        try:
+            self.root.clipboard_clear(); self.root.clipboard_append(txt)
+            for b in getattr(self, "_sel_bordas", []) or []:
+                try: b.config(bg="#2E7D32")
+                except Exception: pass
+            self.root.after(350, self._sel_redesenhar)
+        except Exception as ex: _log(f"_sel_copiar: {ex}")
+
+    def _sel_repassar(self, label, evento, acao):
+        try:
+            ev = types.SimpleNamespace(x=evento.x + label.winfo_x(), y=evento.y + label.winfo_y(),
+                                       x_root=evento.x_root, y_root=evento.y_root, state=evento.state,
+                                       delta=getattr(evento, "delta", 0), widget=self.tree, num=getattr(evento, "num", 0))
+            if acao == "press": self._sel_press(ev)
+            elif acao == "motion": self._sel_motion(ev)
+            elif acao == "release": self._sel_release(ev)
+            elif acao == "menu": self._on_tree_right_click(ev)
+            elif acao == "duplo": self._on_tree_double_click(ev)
+            elif acao == "roda":
+                passo = (-1 if (getattr(evento, "delta", 0) or 0) > 0 or getattr(evento, "num", 0) == 4 else 1)
+                self.tree.yview_scroll(passo * (1 if getattr(evento, "num", 0) else 3), "units")
+        except Exception: pass
+        return "break"
+
+    def _sel_redesenhar(self):
+        pool = self.__dict__.setdefault("_sel_labels", {})
+        bordas = self.__dict__.get("_sel_bordas") or []
+        lim = self._sel_limites()
+        try: vivo = self.tree is not None and self.tree.winfo_exists()
+        except Exception: vivo = False
+        if not lim or not vivo:
+            for lab in pool.values():
+                try: lab.destroy()
+                except Exception: pass
+            pool.clear()
+            for b in bordas:
+                try: b.destroy()
+                except Exception: pass
+            self._sel_bordas = []
+            return
+        try:
+            filhos = self.tree.get_children(); n = len(filhos)
+            y0, y1 = self.tree.yview()
+            prim = max(lim[0], int(y0 * n) - 1); ult = min(lim[1], int(y1 * n) + 1, n - 1)
+            larg = self.tree.winfo_width(); fonte = self._fonte_tabela()
+            manter = set(); caixa = None
+            for r_ in range(prim, ult + 1):
+                it = filhos[r_]; vals = self.tree.item(it, "values")
+                negrito = "total" in (self.tree.item(it, "tags") or ())
+                for c_ in range(lim[2], lim[3] + 1):
+                    bb = self.tree.bbox(it, f"#{c_ + 1}")
+                    if not bb: continue
+                    x, y, w, h = bb
+                    if x + w <= 0 or x >= larg: continue
+                    lab = pool.get((r_, c_))
+                    if lab is None or not lab.winfo_exists():
+                        lab = tk.Label(self.tree, bd=0, padx=3, bg="#CCE5FF", fg="#000000")
+                        for seq, ac in (("<ButtonPress-1>", "press"), ("<B1-Motion>", "motion"),
+                                        ("<ButtonRelease-1>", "release"), ("<Button-3>", "menu"),
+                                        ("<Double-Button-1>", "duplo"), ("<MouseWheel>", "roda"),
+                                        ("<Button-4>", "roda"), ("<Button-5>", "roda")):
+                            lab.bind(seq, lambda e, l_=lab, a_=ac: self._sel_repassar(l_, e, a_))
+                        pool[(r_, c_)] = lab
+                    lab.config(text=str(vals[c_]) if c_ < len(vals) else "", anchor=("w" if c_ == 0 else "e"),
+                               font=("Arial", fonte, "bold") if negrito else ("Arial", fonte))
+                    lab.place(x=x, y=y, width=w, height=h)
+                    manter.add((r_, c_))
+                    caixa = (x, y, x + w, y + h) if caixa is None else (min(caixa[0], x), min(caixa[1], y),
+                                                                         max(caixa[2], x + w), max(caixa[3], y + h))
+            for k in [k for k in pool if k not in manter]:
+                try: pool.pop(k).destroy()
+                except Exception: pool.pop(k, None)
+            for b in bordas:
+                try: b.destroy()
+                except Exception: pass
+            self._sel_bordas = []
+            if caixa:
+                x0, y0_, x1, y1_ = caixa; e_ = 2
+                for (bx, by, bw, bh) in ((x0, y0_, x1 - x0, e_), (x0, y1_ - e_, x1 - x0, e_),
+                                         (x0, y0_, e_, y1_ - y0_), (x1 - e_, y0_, e_, y1_ - y0_)):
+                    f_ = tk.Frame(self.tree, bg="#1976D2", bd=0, highlightthickness=0)
+                    f_.place(x=bx, y=by, width=max(1, bw), height=max(1, bh))
+                    self._sel_bordas.append(f_)
+        except Exception as ex: _log(f"_sel_redesenhar: {ex}")
 
     def _ctx_ocultar_total(self):
         try:
@@ -19091,6 +19513,20 @@ class TabWonApp:
             cfg.get("exportacao", {}).get("pastatabwon", False),
             "Desmarcado (padrão): para manter a organização, o TabWon não deixa salvar exportações nessas pastas "
             "e sugere a pasta Downloads")
+        lf = tk.LabelFrame(a1, text=" Filtro das seleções ", bg=COR_FUNDO, fg=COR_CABECALHO,
+                           font=("Arial", 10, "bold"), padx=10, pady=6)
+        lf.pack(fill="x", pady=(10, 0))
+        cfg_sel = cfg.get("selecoes", {})
+        f_sep = tk.Frame(lf, bg=COR_FUNDO); f_sep.pack(anchor="w", fill="x")
+        chk(f_sep, "multipla", "Marcar vários itens ao digitar ou colar textos separados por:",
+            cfg_sel.get("multipla", True), "Ex.: código 1, código 2 e parte de um nome, separados pelo caractere ao lado, "
+                                           "marcam de uma vez todos os itens encontrados")
+        f_sep.winfo_children()[-1].pack_configure(side="left")
+        var_sep = tk.StringVar(value=cfg_sel.get("separador", ";"))
+        ent_sep = tk.Entry(f_sep, textvariable=var_sep, width=3, font=("Consolas", 11), justify="center")
+        ent_sep.pack(side="left", padx=(6, 0))
+        var_sep.trace_add("write", lambda *_: var_sep.get()[1:] and var_sep.set(var_sep.get()[-1]))
+        _adicionar_tooltip(ent_sep, "Um caractere (padrão ;). Não use letras, números, espaço nem #.")
         lf = tk.LabelFrame(a1, text=" Identificadores das consultas salvas ", bg=COR_FUNDO,
                            fg=COR_CABECALHO, font=("Arial", 10, "bold"), padx=10, pady=6)
         lf.pack(fill="both", expand=True, pady=(10, 0))
@@ -19251,6 +19687,10 @@ class TabWonApp:
                        ("consultas", "excluir", b("excluir"), "1|0 exibe ou oculta no gerenciador a opção excluir"),
                        ("exportacao", "pastatabwon", b("exportpasta"),
                         "1|0 permite salvar XLSX e CSV na pasta do TabWon e na pasta do TabWin (e subpastas); 0 = não permite"),
+                       ("selecoes", "multipla", b("multipla"),
+                        "1|0 no filtro das seleções, textos separados pelo separador marcam vários itens de uma vez"),
+                       ("selecoes", "separador", _separador_valido(var_sep.get()),
+                        "caractere que separa os itens digitados ou colados (não use # nem espaço)"),
                        ("cores", "paletas", ";".join(pals), "Lista de estilos de cores disponíveis"),
                        ("cores", "corpadrao", padrao, "Arquivo de paleta de cores do sistema"),
                        ("cores", "modopadrao", V["modo"].get(),

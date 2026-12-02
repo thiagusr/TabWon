@@ -1,6 +1,6 @@
 TabWon — Guia de Ajuda
 
-Versão: 1.00.3
+Versão: 1.00.4
 
 
 === Sobre este guia
@@ -71,7 +71,8 @@ A lista completa também está em *⚙ → Atalhos de teclado* (F1).
   f) *Ctrl+M* — Funções (ƒ);
   g) *Ctrl+F* — buscar na tabela;  *F3* — buscar o próximo;
   h) *Ctrl+Z / Ctrl+Y* — desfazer / refazer;
-  i) *Ctrl + / Ctrl − / Ctrl+0* — zoom da tabela.
+  i) *Ctrl + / Ctrl − / Ctrl+0* — zoom da tabela;
+  j) *Ctrl+C* — copiar o trecho selecionado;  *Ctrl+A* — selecionar tudo.
 
 *Geral*
 
@@ -141,6 +142,10 @@ arquivo DEF.
 
 O modo de cor (claro, escuro ou automático) é escolhido em
 *⚙ → Configurações → Aparência*.
+
+As listas de *arquivos DEF* e de *consultas salvas* abrem mais altas e
+com cores por grupo: os DEFs pelo início do nome (antes do primeiro
+espaço, "_" ou "-") e as consultas pelo identificador da equipe.
 
 *Curiosidade:* dê um duplo clique no logotipo.
 
@@ -306,6 +311,16 @@ anos.
 *Como remover um filtro:* selecione a seleção em "Ativas", clique em "▲
 Excluir". Ela volta para "Disponíveis" sem filtro.
 
+*Marcar vários itens de uma vez:* no "Localizar" do filtro, separe os
+termos com *;* — por exemplo, dois códigos e parte de um nome. Ao
+digitar o *;*, o termo anterior é marcado; ao colar uma lista (separada
+por ; ou uma coluna copiada do Excel), todos são marcados. Com termos
+já marcados, *Enter* marca o último termo digitado. Cada termo marca
+todos os itens com aquele código ou palavra; se não houver, marca os
+que contêm o texto. Os termos não encontrados aparecem em vermelho.
+Sem *;*, o Localizar funciona como sempre. O recurso e o separador
+podem ser alterados nas Configurações avançadas.
+
 *Não classificados:* ao lado do log, escolha como tratar os registros
 cujos códigos não estão previstos no CNV:
 
@@ -330,6 +345,10 @@ visualizar categorias que não tiveram registros.
 
 *Exemplo:* se uma categoria tem 0 registros e você não marcou "Ignorar
 zerados", ela aparece com 0 em todas as colunas. Marcado, ela é omitida.
+
+Como no TabWin, o "Ignorar zerados" das colunas vale só para as
+categorias da variável de coluna. As colunas de incremento
+aparecem sempre, mesmo zeradas.
 
 
 === Executar Tabulação
@@ -384,6 +403,14 @@ do texto, mostrar/ocultar TOTAL e a coluna Total tabulado).
 *Copiar um trecho:* dê um *duplo clique numa célula* para selecionar o
 texto ou o valor e copiar só uma parte (Ctrl+C). Nada é alterado na
 tabela. O botão direito também tem *📋 Copiar valor*.
+
+*Selecionar e copiar um trecho:* clique numa célula e arraste (ou use
+*Shift + clique*) para selecionar um bloco, como no Excel. Clique nos
+*números das linhas* ou nas *letras das colunas* para selecionar linhas
+ou colunas inteiras, e *Ctrl+A* seleciona tudo. *Ctrl+C* (ou o botão
+direito → *📋 Copiar seleção*) copia só esse trecho como texto puro,
+com colunas separadas por tabulação, pronto para colar numa planilha.
+*Esc* desfaz a seleção.
 
 
 === Como ler a tabela
@@ -1081,6 +1108,8 @@ O modelo padrão da instalação e a lista de modelos ficam na seção
      CNV, o Consultor SQL e o conversor; permitir renomear e excluir
      consultas salvas; lista de identificadores (um por linha); permitir
      salvar XLSX e CSV na pasta do TabWon e do TabWin;
+     no *Filtro das seleções*, ligar ou desligar a marcação de vários
+     itens e escolher o separador (padrão *;*);
   c) *Cores* — paletas disponíveis (marque e ordene), paleta padrão e
      modo padrão;
   d) *Usuários* — lista de quem tem preferências salvas, com a opção de
@@ -1162,6 +1191,10 @@ indicadas na linha A dos DEFs da pasta do TabWin:
      "⚠ Corrigir local…" para mover, renomear ou excluir;
   e) Importar, renomear, copiar, mover e excluir arquivos;
   f) Clique nos cabeçalhos para ordenar (os mais novos vêm primeiro).
+  g) Ao gerar um DBC, o TabWon já cria o *cache Parquet* dele, e a
+     primeira tabulação desse arquivo fica mais rápida;
+  h) A extensão segue as maiúsculas e minúsculas do original: *.dbf*
+     vira *.dbc* e *.DBF* vira *.DBC* (e vice-versa).
 
 A conversão rápida usa o *TabWonDBC.exe 2.2* (pasta TabWon_configs). Sem
 ele, a conversão é feita em Python, bem mais lenta.

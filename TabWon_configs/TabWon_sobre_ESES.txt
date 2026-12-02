@@ -1,6 +1,6 @@
 TabWon — Tabulador Libre
 
-Versión: 1.00.3
+Versión: 1.00.4
 
 === Acerca del programa
 

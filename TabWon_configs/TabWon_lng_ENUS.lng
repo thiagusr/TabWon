@@ -23,7 +23,7 @@
 
 [idioma]
 Idioma_nome = "English (United States)"
-Idioma_versao = "1.00.3"
+Idioma_versao = "1.00.4"
 
 # ----------------------------------------------------------------------
 # GENERAL TEXTS, BUTTONS AND MESSAGES
@@ -1731,3 +1731,25 @@ TX_NOV_CNV_QUEBRADA                 = "CNV editor: line breaks pasted into the d
 TX_NOV_CNVS_DEF_ORDEM               = "CNV editor: the list of CNVs used by the DEF is in alphabetical order, and the line list keeps its scroll position when items are added or changed."
 TX_NOV_LOG_ROLAGEM                  = "The log box on the start screen keeps its scroll position while the query is being built."
 TX_NOV_DBF_CODIGO_DESCRICAO         = "DEF items with a DBF table show \"code - description\" (e.g. 04 - Procedimentos cirúrgicos) in the tabulation and in the selections; logs that bring only the description keep working."
+
+# ----------------------------------------------------------------------
+# VERSION 1.00.4
+# ----------------------------------------------------------------------
+[versao_1_00_4]
+MSG_GERANDO_CACHE_PARQUET           = "Building the Parquet cache {1}/{2}: {3}"
+GR_FILTRO_DAS_SELECOES              = "Selection filter"
+CK_MARCAR_VARIOS_SEPARADOS          = "Check several items when typing or pasting text separated by:"
+TT_MARCAR_VARIOS_SEPARADOS          = "E.g.: code 1, code 2 and part of a name, separated by the character beside, check at once every item found"
+TT_UM_CARACTERE_SEPARADOR           = "One character (default ;). Do not use letters, numbers, space or #."
+LB_DICA_SEPARE_COM                  = "Tip: separate with {1} to check several items at once (codes or parts of the names)."
+LB_ITENS_MARCADOS_POR_TERMOS        = "✓ {1} item(s) checked by {2} term(s)."
+LB_ITENS_MARCADOS_NAO_ENCONTRADO    = "✓ {1} item(s) checked by {2} term(s).   Not found: {3}"
+MN_COPIAR_SELECAO_CTRL_C            = "📋 Copy selection ({1} × {2})  Ctrl+C"
+TX_NOV_INCREMENTOS_ZERADOS          = "Increment columns with zeros appear as in TabWin: the columns' \"Ignore zeros\" applies only to the categories of the column variable."
+TX_NOV_CONVERSOR_PARQUET            = "DBF ⟺ DBC converter: when creating the DBC, TabWon already builds the Parquet cache, and the extension follows the case of the original file (dbf → dbc, DBF → DBC)."
+TX_NOV_LISTAS_DEF_CONSULTAS         = "The DEF file and saved query lists are taller and colored by group (DEF name prefix and query identifier), and follow the switch between light and dark mode."
+TX_NOV_SELECAO_MULTIPLA             = "In the selection filter, text separated by ; (typed or pasted) checks several items at once; the feature and the separator can be changed in the Advanced settings."
+TX_NOV_SELECAO_CELULAS              = "In the results table, you can select a range (by dragging, with Shift, by the row numbers or by the column letters) and copy it with Ctrl+C or the right button, as tab-separated text."
+TX_COPIAR_TRECHO_SELECIONADO        = "Copy the selected range of the table"
+TX_SELECIONAR_TABELA_INTEIRA        = "Select the whole table"
+TX_NOV_DISCRIMINAR_NULOS            = "Discriminate mode: fields with no value appear as \"(em branco)\" and no longer stop the tabulation when there are also invalid codes."
