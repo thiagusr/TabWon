@@ -68,6 +68,7 @@ por **três etapas de testes**, cada uma com um número mínimo de pessoas:
 |3ª|7|Auditoria final dos resultados, do desempenho e da documentação|
 
 Em todas as etapas, os testadores verificam erros, fazem sugestões e auditam os resultados.
+O que mudou em cada versão está no [`CHANGELOG.md`](CHANGELOG.md).
 
 **Quando a fase de testes terminar**, o programa oficial compilado será disponibilizado neste
 mesmo repositório, na área **Releases**, para download por quem não programa, com o aviso
@@ -103,10 +104,16 @@ na tela **Sobre**. Os detalhes estão em [`AVISO.md`](AVISO.md).
 ## 3. Recursos e diferenciais
 
 * **Mesmos arquivos do TabWin:** abre os DEFs, CNVs, DBFs e DBCs que você já usa, inclusive os CNVs
-do formato novo do TabWin (descrições de até 100 caracteres, em UTF-8), e cola logs do TabWin
+do formato novo do TabWin (descrições de até 100 caracteres, em UTF-8) e as tabelas DBF citadas
+nos DEFs (como TB_GRUPO.DBF, que aparecem como "código - descrição"), e cola logs do TabWin
 para remontar a tabulação.
 * **Rápido:** na primeira leitura, cada DBC é convertido para Parquet pelo **TabWonDBC**, e as
-próximas tabulações ficam muito mais rápidas.
+próximas tabulações ficam muito mais rápidas. Rodando da rede, esse cache é compartilhado por
+todos os usuários.
+* **Filtros ágeis:** no filtro das seleções, digite ou cole vários códigos ou nomes separados por
+`;` (ou uma coluna copiada do Excel) para marcar todos de uma vez.
+* **Copiar só o que precisa:** selecione um trecho da tabela de resultados, como no Excel, e copie
+com Ctrl+C em texto tabulado, pronto para colar numa planilha.
 * **Superlog:** grava a consulta com **todos os ajustes** feitos no resultado (colunas, operações,
 formatos, gráficos) e refaz tudo com um clique.
 * **Últimas pesquisas:** guarda sozinho as 10 últimas tabulações e as reabre direto no resultado.
@@ -119,8 +126,9 @@ regressão, testes t e qui-quadrado e análise bayesiana.
 * **20 tipos de gráfico:** barras, pizza, rosca, pareto, pirâmide etária, mapa de calor,
 boxplot, velocímetro, treemap e outros.
 * **Consultor SQL** sobre os DBCs, passo a passo ou escrevendo o SQL.
-* **Editores de DEF e CNV** com análise e correção guiada; **conversor DBF ⟺ DBC** com teste de
-integridade.
+* **Editores de DEF e CNV** com análise e correção guiada (o editor de CNV também abre e salva as
+tabelas DBF e conserta CNVs com linhas quebradas); **conversor DBF ⟺ DBC** com teste de
+integridade, que já deixa o cache Parquet pronto ao gerar o DBC.
 * **Exportação** para XLSX, CSV e área de transferência (formatado, texto ou imagem). Por padrão,
 os arquivos são salvos fora da pasta do TabWon (a sugestão é a pasta Downloads), para manter a
 organização.
@@ -177,6 +185,7 @@ TabWon/
 ├─ compilar.bat           compila o TabWon com um duplo clique
 ├─ dicionario_funcoes.md  referência das funções do código-fonte
 ├─ README.md              este arquivo
+├─ CHANGELOG.md           o que mudou em cada versão
 ├─ TabWon_LEIA-ME.txt     instruções curtas que acompanham o programa compilado
 ├─ AVISO.md               autoria, licença e termos adicionais
 ├─ LICENSE                texto da GNU GPL v3
@@ -208,9 +217,10 @@ TabWon/
 |-|-|
 |[`AVISO.md`](AVISO.md)|Autoria, licença, termos adicionais e componentes de terceiros. **Leia antes de redistribuir ou modificar.**|
 |[`LICENSE`](LICENSE)|Texto completo da GNU GPL v3.|
+|[`CHANGELOG.md`](CHANGELOG.md)|O que mudou em cada versão (o mesmo texto de *⚙ → Novidades da versão*).|
 |[`dicionario_funcoes.md`](dicionario_funcoes.md)|Todas as funções do `TabWon.py`, com linha e descrição. Ponto de partida para quem vai mexer no código.|
 |[`TabWon_configs/TabWon_ajuda.txt`](TabWon_configs/TabWon_ajuda.txt)|Guia completo de uso (também em inglês e espanhol: `_ENUS` e `_ESES`). É o mesmo texto da Ajuda dentro do programa.|
-|[`TabWon_configs/TabWon_configs.ini`](TabWon_configs/TabWon_configs.ini)|Configurações que valem para todos os usuários: itens do menu, identificadores das consultas, paletas, idiomas e ícones padrão. Também pode ser editado em *Shift + clique na ⚙*.|
+|[`TabWon_configs/TabWon_configs.ini`](TabWon_configs/TabWon_configs.ini)|Configurações que valem para todos os usuários: itens do menu, identificadores das consultas, pasta do TabWin, onde salvar as exportações, marcação de vários itens no filtro das seleções (e o separador), paletas, idiomas e ícones padrão. Também pode ser editado em *Shift + clique na ⚙*.|
 |[`TabWon_configs/icones/LEIA-ME.txt`](TabWon_configs/icones/LEIA-ME.txt)|Como funcionam os modelos de ícones e como criar um novo.|
 |[`Imagens/README.md`](Imagens/README.md)|Como editar as imagens e criar ícones no GIMP.|
 |[`TabWonDBC/README.md`](TabWonDBC/README.md)|Como compilar e usar o TabWonDBC.|
@@ -397,8 +407,12 @@ computador e pode ser trocada em *Configurações avançadas* (Shift + clique na
 
 Nessa pasta ficam os DEFs e CNVs e, dentro de `TabWon_configs`, as consultas salvas, as últimas
 pesquisas e as preferências de cada usuário. Assim, rodando da rede ou instalado em cada
-computador, todos compartilham as mesmas consultas. O cache dos DBCs continua na pasta do próprio
-TabWon, que é mais rápida.
+computador, todos compartilham as mesmas consultas.
+
+O cache dos DBCs (`TabWon_configs\.cache_dbc`) fica na pasta do próprio TabWon. Com o TabWon
+rodando da rede, um DBC convertido por um usuário já serve para todos. Com o TabWon instalado em
+cada computador, cada máquina tem o seu cache. Um usuário sem permissão de gravação na pasta do
+cache usa um cache próprio no computador (`%LOCALAPPDATA%\TabWon\cache_dbc`).
 
 ---
 
