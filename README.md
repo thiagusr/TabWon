@@ -466,6 +466,7 @@ cache usa um cache próprio no computador (`%LOCALAPPDATA%\TabWon\cache_dbc`).
 | **Configurações**<br>![Configurações](Prints/09.png) | **Tela inicial no modo escuro**<br>![Tela inicial no modo escuro](Prints/10.png) |
 | **Consultas salvas (modo escuro)**<br>![Consultas salvas (modo escuro)](Prints/11.png) | **Detalhes da tabulação (modo escuro)**<br>![Detalhes da tabulação (modo escuro)](Prints/12.png) |
 | **Últimas pesquisas (modo escuro)**<br>![Últimas pesquisas (modo escuro)](Prints/13.png) | **Editor de CNV (modo escuro)**<br>![Editor de CNV (modo escuro)](Prints/14.png) |
+| **Análises cruzadas**<br>![Análises cruzadas](Prints/16.png) | **Consultas em lote**<br>![Consultas em lote](Prints/17.png) |
 
 **Os 20 tipos de gráfico:**
 
