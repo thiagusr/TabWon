@@ -1,6 +1,6 @@
 # TabWon — loader (`TabWon.exe`)
 
-O loader é o programa que abre o TabWon na versão compilada. Ele aparece na tela no mesmo instante do clique, mostra o logotipo animado (as letras de "tabwon" pulam em onda e a molécula do "w" pulsa), a frase "Tabulador Código Aberto para dados SUS", uma mensagem de andamento e uma barra animada, e inicia o tabulador (`TabWon_tabulador.exe`). Quando a janela do TabWon fica pronta, o loader se fecha sozinho.
+O loader é o programa que abre o TabWon na versão compilada. Ele aparece na tela no mesmo instante do clique, mostra o logotipo animado (as letras de "tabwon" pulam em onda e a molécula do "w" pulsa), a frase "Tabulador Código Aberto para dados SUS", uma mensagem de andamento e uma barra animada, sobre um fundo claro com um brilho dourado suave que passa devagar na diagonal, do canto de baixo à esquerda para o de cima à direita, e inicia o tabulador (`TabWon_tabulador.exe`). Quando a janela do TabWon fica pronta, o loader se fecha sozinho.
 
 Ele existe porque o tabulador precisa carregar as bibliotecas da pasta `TabWon_dependencias` antes de mostrar a janela. Na primeira abertura, ou quando o TabWon está numa pasta da rede, isso pode levar cerca de um minuto, e sem o loader o usuário não via nada acontecer.
 
@@ -14,7 +14,7 @@ O loader só existe na versão compilada. Quem roda o `TabWon.py` direto pelo Py
 4. Quando termina de montar a janela, o `TabWon.py` aciona esse sinal (função `_avisar_loader`), e o loader se fecha.
 5. O loader também se fecha se o tabulador for encerrado, se a janela do TabWon estiver aberta há mais de 20 segundos sem o sinal ou depois de 5 minutos.
 
-A tela aparece centralizada no monitor onde está o mouse, com os textos em português do Brasil. O loader mostra a tela primeiro e só depois inicia o tabulador, para que ela apareça logo após o clique. O loader não mostra a versão na tela, mas as propriedades do arquivo trazem a mesma versão do TabWon (1.00.4).
+A tela aparece centralizada no monitor onde está o mouse, com os textos em português do Brasil. O loader mostra a tela primeiro e só depois inicia o tabulador, para que ela apareça logo após o clique. O loader não mostra a versão na tela, mas as propriedades do arquivo trazem a mesma versão do TabWon (1.00.5).
 
 ## Arquivos desta pasta
 

@@ -89,7 +89,7 @@ namespace TabWonDBC
         /// Descompacta o DBC calculando o CRC-32; se <paramref name="saida"/> não for nulo, grava ali o DBF
         /// (com o terminador 0x0D no fim do cabeçalho).
         /// </summary>
-        private static Teste Descompactar(string dbcPath, Stream? saida)
+        private static Teste Descompactar(string dbcPath, Stream saida)
         {
             long len = new FileInfo(dbcPath).Length;
             if (len < 34) throw new InvalidDataException("arquivo DBC vazio ou truncado");

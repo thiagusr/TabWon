@@ -1,6 +1,6 @@
 TabWon — Help Guide
 
-Version: 1.00.4
+Version: 1.00.5
 
 
 === About this guide
@@ -74,15 +74,37 @@ The full list is also in *⚙ → Keyboard shortcuts* (F1).
   g) *Ctrl+F* — find in table;  *F3* — find next;
   h) *Ctrl+Z / Ctrl+Y* — undo / redo;
   i) *Ctrl + / Ctrl − / Ctrl+0* — table zoom;
-  j) *Ctrl+C* — copy the selected range;  *Ctrl+A* — select everything.
+  j) *Ctrl+C* — copy the selected range;  *Ctrl+A* — select everything;
+  k) *Ctrl+Shift+C* — copy the selected range with the column headers.
+
+*Cross analyses*
+
+  a) *F5* — run the SQL;
+  b) *Drag a field onto another* — link the tables;
+  c) *Right-click the link* — change the join type or delete.
+
+*Menu ⚙*
+
+  a) *Ctrl+Shift+M* — opens the menu;
+  b) *Ctrl+Shift+G* (or *Ctrl+,*) — Settings;
+  c) *Ctrl+Shift+U* — Recent searches;
+  d) *Ctrl+Shift+D* — Edit / Create DEF;
+  e) *Ctrl+Shift+V* — Edit / Create CNV;
+  f) *Ctrl+Shift+B* — DBF ⟺ DBC;
+  g) *Ctrl+Shift+L* — Batch queries;
+  h) *Ctrl+Shift+A* — Cross analyses;
+  i) *Ctrl+Shift+T* — View DBF structure;
+  j) *Ctrl+Shift+Q* — SQL Consultant;
+  k) *Ctrl+Shift+R* — Problem report;
+  l) *Ctrl+Shift+K* (or *F1*) — Keyboard shortcuts;
+  m) *Ctrl+Shift+N* — What's new in this version;
+  n) *Ctrl+Shift+I* — About;
+  o) *Ctrl+Shift+H* — Help.
 
 *General*
 
-  a) *F1* — list of shortcuts;
-  b) *Ctrl+,* — Settings;
-  c) *Ctrl+Shift+L* — run queries in batch;
-  d) *Shift + click on ⚙* — Advanced settings;
-  e) *Esc* — closes the open window.
+  a) *Shift + click on ⚙* — Advanced settings;
+  b) *Esc* — closes the open window.
 
 *With the mouse*
 
@@ -90,8 +112,8 @@ The full list is also in *⚙ → Keyboard shortcuts* (F1).
   b) *Double-click a column in "Edit / Move columns"* — applies
      formatting;
   c) *Double-click a saved query* — loads the query;
-  d) *Double-click a result cell* — lets you select and copy part of
-     the text or value, without editing.
+  d) *Double-click the border between result headings* — fits the
+     column width to its content.
 
 
 === Practical tabulation example
@@ -338,6 +360,13 @@ codes are not in the CNV:
 The choice is written to the log (*Não_Classificados=0, 1 or 2*), as in
 TabWin, and also applies to saved queries and superlogs.
 
+*CNV position and width:* when the item's position in the DEF plus the
+CNV code width goes beyond the field size (for example, year and month
+kept in neighbouring fields), TabWon reads that stretch of the record,
+as TabWin does. If even so no code in the file is in the CNV, the error
+message shows examples of values in the file and of CNV codes, so you
+can check the DEF.
+
 
 === Ignore zeros
 
@@ -403,9 +432,9 @@ After the tabulation, you see:
 *Double-clicking the table title* opens the details window (title,
 text color, show/hide TOTAL and the Total tabulado column).
 
-*Copying a part:* *double-click a cell* to select the text or value
-and copy just a part (Ctrl+C). Nothing changes in the table. The right
-click menu also has *📋 Copy value*.
+*Copying a value:* the right-click menu on a cell has *📋 Copy value*.
+Double-clicking does not open an edit box: the table is never changed
+by accident.
 
 *Select and copy a range:* click a cell and drag (or use *Shift +
 click*) to select a block, as in Excel. Click the *row numbers* or the
@@ -413,6 +442,11 @@ click*) to select a block, as in Excel. Click the *row numbers* or the
 everything. *Ctrl+C* (or right button → *📋 Copy selection*) copies only
 that range as plain text, with columns separated by tabs, ready to
 paste into a spreadsheet. *Esc* clears the selection.
+
+*Copy with headers:* *Ctrl+Shift+C* (or right button → *📋 Copy
+selection with headers*) copies the range together with the column
+headers, in the first line. Sorting by the headings keeps working as
+usual.
 
 
 === How to read the table
@@ -647,13 +681,17 @@ values, residuals, Bayesian rate and credible interval).
 === Find in table
 
 The *🔎* button (Ctrl+F) opens the search. Type the text and click
-*Next* (or F3): the cell found is selected.
+*Next* (or F3): the cell found is *highlighted in yellow* and the table
+scrolls to it right away. The highlight follows the scrolling and
+disappears when you click it. The search only opens on the result
+screen.
 
   a) *Wrap around* (checked) — when reaching the end, goes back to the
      start;
   b) *Backwards* — searches from bottom to top;
   c) *Highlight rows* — colors all rows that have the value. Each new
-     highlighted search uses another color.
+     highlighted search uses another color, and the row found already
+     shows the highlight color.
 
 Uppercase, lowercase, accents and thousands separators are ignored (so
 "202609" finds "202.609").
@@ -843,6 +881,11 @@ production March", etc.
 for example), choose one when saving. The final name becomes
 "Identifier - Name", which organizes the list of saved queries.
 
+*Save as private:* check *🔒 Save as private (only you see it)*. The
+query gets the *Particular* identifier and appears only to you. Later it
+can be published or shared (see the *Private and shared queries*
+section).
+
 *Protection:* the saved queries file is protected against simultaneous
 writing (several users in the same network folder) and, on every
 change, TabWon keeps a backup copy in
@@ -854,15 +897,46 @@ change, TabWon keeps a backup copy in
 The "⚙ Manage" button opens a window with all saved queries. You can:
 
   a) *Load* (or *double-click* / Enter);
-  b) Rename;
-  c) Delete;
-  d) *✎ Edit SQL* — opens an SQL query in the SQL Consultant.
+  b) *✎ Edit* — changes the name, the identifier and the privacy (publish
+     a private query or make it private);
+  c) *👥 Share* — sends a copy of a private query to another user;
+  d) Delete;
+  e) *✎ Edit SQL* — opens an SQL query in the SQL Consultant.
+
+Below the list you see whether the selected query is public or private
+and who created it.
 
 Each query is marked with *S ▶* (superlog), *L ▶* (simple log) or
 *Q ▶* (SQL query, which runs and goes straight to the result). The
 names stay aligned, whatever the letter.
 
-Rename and delete can be hidden in the Advanced settings.
+Edit and delete can be hidden in the Advanced settings.
+
+
+=== Private and shared queries
+
+Every saved query is *public* by default: it appears to everyone who
+uses the same TabWin folder. To keep a query only for you, check
+*🔒 Save as private* when saving.
+
+  a) *Particular* — the private query gets the *Particular* identifier,
+     which appears only to whoever created it;
+  b) *Publish* — in *⚙ Manage → ✎ Edit*, uncheck *private* and choose
+     one of the installation identifiers: the query starts appearing to
+     everyone;
+  c) *Make it private again* — also in *✎ Edit*; only whoever created
+     the query can do it;
+  d) *👥 Share* — sends a *copy* of the private query to one or more
+     users who have already used TabWon in this folder. The copy is
+     private for each of them, and yours stays the same.
+
+The same rules apply to the saved analyses of *Cross analyses*. In the
+lists, private queries show a *dark background*.
+
+The administrator sees and changes the items of all users in *Advanced
+settings → Users' items*, and can turn off the option to save as
+private. *Delete my settings* erases your private items, but never the
+public ones or copies already shared.
 
 
 === New Query
@@ -875,8 +949,15 @@ If, when running the tabulation again, a chart points to columns that no
 longer exist, it is marked *"(Needs editing)"*.
 
 *To start from scratch*, use "Clear selections" (on the selection
-screen) — it erases adjustments, charts and selections, going back to
-the initial state of the DEF.
+screen). With a superlog loaded, it works in two steps and the button
+shows *🧹 Back to the original log*:
+
+  a) *1st click* — removes the superlog adjustments and charts and keeps
+     the selections, as in a simple log;
+  b) *2nd click* — clears all selections, going back to the initial
+     state of the DEF.
+
+Without a superlog, a single click clears everything.
 
 
 === XLSX export
@@ -949,20 +1030,39 @@ file or the folder.
 On the first reading of a DBC, TabWon converts the file to Parquet and
 keeps it in a cache. Later readings are *much faster*.
 
-If the DBC changes (different date/time or size), the cache is
-automatically invalidated and the file is converted again.
+If the DBC changes (different date/time, size or content), the cache
+is automatically invalidated and the file is converted again before
+tabulating.
 
-The files are in *TabWon_configs/.cache_dbc/*, in the TabWon folder
-itself, and the index in *TabWon_configs/.cache_dbc/_index.json*.
+The files are in the *TabWon_parquet* folder, next to the TabWon
+executable (visible, at the same level as *TabWon_configs*), and the
+index in *TabWon_parquet/TabWon_Parquet.ini*: for each DBC, the name,
+the date/time and size of the DBC, the date/time of the conversion and
+the matching Parquet. The cache of earlier versions
+(*TabWon_configs/.cache_dbc*) is moved there automatically.
+
+*Automatic check:* when the selections leave no record, the table shows
+zeros, as in TabWin, and once per session TabWon reads the DBCs again
+without the cache. If the cache did not match the DBC, it is rebuilt
+automatically and the tabulation goes on.
 
 *Several users on the network:* the cache is shared: a DBC converted
 by one user serves everybody. If your user cannot read or write the
-network *.cache_dbc/* folder, TabWon automatically uses a local cache on
+network *TabWon_parquet* folder, TabWon automatically uses a local cache on
 your computer (in *%LOCALAPPDATA%\TabWon\cache_dbc*), which is cleaned
 up by itself after 7 days without use.
 
-*To clear the cache manually:* delete the *.cache_dbc/* folder. The next
-time you tabulate, TabWon rebuilds the cache from scratch.
+*Repeated tabulations:* in the same session, TabWon keeps the
+fingerprint of each DBC already checked and only computes it again if
+the date/time or the size of the DBC changes. So tabulating the same
+DBCs again reads only the Parquet, which makes a difference when the
+DBCs are on the network.
+
+*To clear the cache manually:* delete the *TabWon_parquet* folder. The
+next time you tabulate, TabWon rebuilds the cache from scratch.
+
+*Build the Parquet of several DBCs at once:* use the *⚡ Parquet* button
+of the DBF ⟺ DBC Converter.
 
 
 === Settings
@@ -976,7 +1076,8 @@ In *⚙ → Settings* (Ctrl+,) each user chooses:
   b) *🌐 Language* — the interface language (see the *Language*
      section);
   c) *👤 My settings* — your name (up to 50 characters; it cannot be
-     blank) and the button to delete your preferences (saved queries
+     blank) and the button to delete your settings: preferences, recent
+     searches and private items (public or shared queries and analyses
      are kept).
 
 Preferences are kept in *TabWon_configs/.usuarios/<user>.ini*, in the
@@ -1020,7 +1121,8 @@ some internal option lists.
 
 === Recent searches
 
-TabWon automatically keeps each user's *last 10 tabulations*, with all
+TabWon automatically keeps each user's *last 100 tabulations* (amount
+adjustable in the Advanced settings, from 1 to 1000), with all
 adjustments made to the result (columns, operations, transpose,
 titles, charts etc.). Each adjustment is saved right away, with
 nothing to do.
@@ -1029,7 +1131,8 @@ nothing to do.
 *▶ Run* (or double click) redoes the tabulation and goes straight to
 the result, skipping the options screen. To change the options
 afterwards, use the new query button. *✖ Remove from list* removes the
-search.
+search. The *🔎 Filter* field shows only the searches whose date, DEF or
+query contain the typed text.
 
 === Downloads
 
@@ -1108,18 +1211,28 @@ Colors tab).
   a) *TabWin folder* — the folder of the DEFs, CNVs, saved queries and
      user preferences (see the *TabWin folder* section);
   b) *Menu and queries* — show or hide in the menu the DEF and CNV
-     editors, the SQL Consultant and the converter; allow renaming and
-     deleting saved queries; list of identifiers (one per line); allow
-     saving XLSX and CSV in the TabWon and TabWin folders;
+     editors, the SQL Consultant, the converter, *View DBF structure*
+     and *Cross analyses* (and allow or not network folders in the
+     analyses, off by default); allow editing and deleting saved queries and saving as
+     private; how many *recent searches* to keep per user (default
+     100); list of identifiers (one per line); allow saving XLSX and CSV
+     in the TabWon and TabWin folders;
      in the *Selection filter*, turn checking several items on or off
      and choose the separator (default *;*);
   c) *Colors* — available palettes (check and sort), default palette
      and default mode;
   d) *Users* — list of who has saved preferences, with the option to
      delete them;
-  e) *Language* — available languages and default language.
+  e) *Users' items* — all saved queries and analyses, including private
+     ones, with a filter by user: publish, make private, rename or
+     delete. These actions take effect immediately;
+  f) *Language* — available languages and default language.
 
 Click "💾 Save to INI" to save.
+
+TabWon creates *TabWon_configs.ini* on the first run, if it does not
+exist: the installer and the portable zip do not include this file, so
+the settings of whoever is just updating are not erased.
 
 
 === DEF editor and CNV editor
@@ -1189,7 +1302,14 @@ folders listed in line A of the DEFs in the TabWin folder:
      original and appears selected on the other side;
   b) *Auto test CRC* (checked) checks the integrity of each DBC
      created;
-  c) *🔍 Check integrity* tests existing DBCs without writing anything;
+  c) *🔍 Integrity* tests the selected DBCs without writing anything: it
+     decompresses each one and checks the CRC and the size; it also
+     checks whether the Parquet exists, belongs to the current DBC and has
+     the same number of records. The result shows the *DBC (CRC)* and
+     *Parquet* columns; when a Parquet is missing or different,
+     *🔧 Fix Parquet* creates or redoes those Parquet files and, when done,
+     checks the same DBCs again. The DBCs are not changed; failed DBCs must
+     be downloaded or converted again;
   d) Files *in orange* have a name outside the folder pattern: use
      "⚠ Fix location…" to move, rename or delete them;
   e) Import, rename, copy, move and delete files;
@@ -1197,24 +1317,154 @@ folders listed in line A of the DEFs in the TabWin folder:
   g) When creating a DBC, TabWon already builds its *Parquet cache*, so
      the first tabulation of that file is faster;
   h) The extension follows the case of the original: *.dbf* becomes
-     *.dbc* and *.DBF* becomes *.DBC* (and vice versa).
+     *.dbc* and *.DBF* becomes *.DBC* (and vice versa);
+  i) *⚡ Parquet* (next to *🔍 Integrity*) builds at once the Parquet
+     cache of the DBCs that do not have it yet: of all listed ones or,
+     if there is a selection, only of the selected ones. When the list
+     opens, TabWon trusts *TabWon_Parquet.ini*: it shows right away,
+     with a *green background*, the DBCs that were already converted
+     once, without reading the DBCs or checking the Parquet files. If a
+     DBC is deleted from the folder, it leaves *TabWon_Parquet.ini* (and
+     its Parquet is deleted); if another file takes its place with the
+     same name, it is converted automatically on the next tabulation,
+     because the match between the DBC and the Parquet is still checked
+     when tabulating. While building, the button shows the percentage,
+     for example *⚡ Parquet (45%)*. The DBCs are not changed;
+  j) During any operation, the *✖ Cancel* button appears next to the
+     progress bar. When canceling, no partial file is left in the folder
+     and a destination file that already existed is not changed.
 
 Fast conversion uses *TabWonDBC.exe 2.2* (TabWon_configs folder).
 Without it, the conversion is done in Python, much slower.
 
 
-=== Run queries in batch
+=== View DBF structure
 
-In *⚙ → Run queries in batch* (Ctrl+Shift+L):
+In *⚙ → 🧾 View DBF structure*, open a *DBF* or *DBC* file to see the
+header fields: name, type (character, numeric, date, logical, memo
+etc.), size, decimals and position in the record. The number of
+records, the record size, the date of the last update and the encoding
+are also shown.
 
-  a) Check the desired saved queries;
-  b) Choose the destination folder (it is remembered);
-  c) Click "▶ Run".
+  a) Only the header is read, so it is fast even for large files or on
+     the network;
+  b) *CREATE TABLE* — the command to create the table in a database,
+     in the chosen *Format*: *SQL* (standard, accepted by most
+     databases), PostgreSQL, SQL Server, MySQL, SQLite, DuckDB or
+     Oracle. The table name can be changed;
+  c) *📋 Copy SQL* and *💾 Save .sql…* — copy or save the command;
+  d) *📋 Copy field list* — copies the field table, with headers, to
+     paste into a spreadsheet.
 
-Each query is run and saved to an XLSX (with log), with the query name.
-You can stop after the current query. At the end, a summary shows what
-was saved and what had problems (for example, DEF or files not found).
+The item can be hidden in the Advanced settings.
 
+
+=== Cross analyses
+
+In *⚙ → 🔀 Cross analyses* you cross DBF (and DBC) files as in Access,
+without writing SQL. The analyses open on their *own screen*, with the
+purple *🔀 CROSS ANALYSES* bar at the top: while it is open, the
+tabulation buttons and shortcuts are hidden. To go back, click
+*🏠 Back to TabWon* (at the top or at the bottom).
+
+  a) *📁 Choose folder…* — the folder of the files. The DBFs and DBCs
+     appear on the left; click ▸ to see the fields;
+  b) *Double-click* a file (or *➕ Add to the area*) to place the table
+     on the design area. The same file can be added more than once, with
+     another alias. Drag the box by its title to move it;
+  c) *Link tables* — drag a field of one table onto the matching field
+     of another. An arrow appears between them. Right-click the link (or
+     use *🔗 Unions*) to choose the join type: only the matching
+     records, all records of one of the tables or all records of both;
+     you can also reverse or delete the link;
+  d) *☐ / ☑* — check the fields that should appear in the result;
+  e) In the options row, after *Limit*, come *🔗 Unions*,
+     *▽ Conditions* and *⊘* (Clear filters). *▽ Conditions* opens the applied
+     conditions in a readable list: *➕ Add condition…*, *✎ Edit* (or
+     double-click), *🗑 Delete* and *⊘ Clear all filters and
+     conditions*. Each condition uses the table, the field, the
+     condition (is equal to, is different from, is greater/less than, is
+     between, contains, does not contain, starts with, ends with, is in
+     the list, is empty…) and the value; from the second on, choose
+     whether it joins the previous ones with *AND* (must meet both) or
+     *OR* (meeting one is enough). Number fields only accept digits, the
+     minus sign and a comma for decimals; dates as dd/mm/yyyy; the
+     quantity (QTD), whole numbers only. When there are conditions, the
+     *▽ Conditions* button is highlighted and *⊘* clears all of them.
+     Options: *Count by checked fields* (groups and adds the QTD
+     column; with it, the *Number of records (QTD)* condition filters
+     the groups), *No duplicates* and row *Limit*;
+  f) The *SQL* is generated automatically and can be edited by hand.
+     After editing, *⤵ Apply to diagram* takes the SQL to the design:
+     tables, links and join types, checked fields, conditions, count,
+     no duplicates and limit. If the structure of the edited SQL has no
+     representation in the diagram or contains errors, TabWon warns you
+     and keeps the edited SQL so you can fix it;
+     a condition that does not fit the models stays in the list as *SQL
+     written by hand*. *⟲ Reset* discards the
+     edit and generates the SQL from the design again;
+  g) *▶ Run (F5)* shows the result below (if the SQL has an error, you
+     see *Your SQL code has an error!*); *📋 Copy result* copies what is
+     on screen (with headers) and *💾 Save result ▾* writes everything in
+     one of these formats: *Excel (.xlsx)*, *CSV* separated by
+     semicolons or *text (.txt)* with the columns aligned by spaces;
+  h) The SQL is in a panel to the right of the result, open by default
+     and about 550 pixels wide, with the lilac background that marks the
+     SQL area. The purple side strip *Hide SQL* / *Show SQL* closes and
+     opens the panel, *📋 Copy* copies the SQL and the width can be
+     adjusted by dragging the divider. Your choice is kept;
+  i) *↶* and *↷* (next to *🛠 More options*) undo and redo the changes to
+     the diagram, the SQL and the conditions; outside text fields,
+     *Ctrl+Z* and *Ctrl+Y* also work.
+
+*Saved analyses:* *💾 Save* keeps the folder, tables, links, checked
+fields, conditions and options under a name (identifier + name, as with saved
+queries). They appear only on this screen, in the *Saved analyses*
+list, for all users, with the identifier colors; private ones
+(*Particular*) only for whoever created them, with a dark background.
+*🛠 More options* offers *New analysis*, *Save as*, *Edit
+name and privacy*, *Share a copy* and *Delete*.
+
+Analyses saved in earlier versions, with the filter written in SQL, are
+converted into conditions when opened; whatever does not fit the models
+stays as *SQL written by hand*.
+
+Everything is read-only: no DBF or DBC file is changed. By default, only
+folders on this computer are accepted; network folders can be allowed
+in the Advanced settings.
+
+
+=== Batch queries
+
+In *⚙ → Batch queries* (Ctrl+Shift+L), follow the steps in the
+window:
+
+  1) *Check the queries* — saved logs, superlogs and SQL queries (and, if
+     available, the *▶ Log on the current screen*). Next to each name you
+     see how many DBCs the log has saved, or *(no DBC)*;
+  2) *Choose the DBCs* — only needed when a checked query has no saved
+     DBCs: check the DBCs it should use (the list comes from that query's
+     DEF; in each query, the DBCs with the same name are used). Queries that
+     already have DBCs use their own, unless you check *Also use these DBCs
+     in the queries that already have saved DBCs*;
+  3) *How to tabulate* — *Join the DBCs* (one tabulation per query, adding
+     up the values of all DBCs) or *Each DBC is a query* (one tabulation per
+     DBC, each with its own log or superlog);
+  4) *File format* — *Formatted XLSX, with the log* (one file for each
+     query or one sheet for each query in a single file, with an *Index*
+     sheet), *CSV, without the log* or *TXT with aligned columns, with the
+     log*;
+  5) *Where to save and with what name* — enter the name and the folder.
+     Files are named *01_name*, *02_name*, *03_name*… (or a single
+     *name.xlsx*, with the sheets *01_…*, *02_…*). The list below shows,
+     before running, each file or sheet, the query and the DBCs. If a file
+     already exists, TabWon asks before replacing it.
+
+Click *▶ Run*. The tabulations run without appearing on screen: a centered
+notice asks you to wait and lets you stop after the current tabulation. At
+the end, a summary shows what was saved and what had problems (for example,
+DEF or files not found), with the *📂 Open the folder* button, and the
+selection screen returns to how it was before opening the batch.
 
 === Problem report
 
@@ -1277,8 +1527,13 @@ the first time; after that, the cache speeds up the next readings.
      path and that *TabWonDBC.exe* is in the settings folder. On
      Linux/Mac, reading is done in Python (slower the first time).
 
-  b) *"After the filters, no records were left"* — review the active
-     Selections; some filter is too restrictive.
+  b) *Table with only zeros*, with the notice "The active selections
+     returned no records" — no record meets the active Selections, and
+     the table shows zeros, as in TabWin. The *More information* link,
+     next to the notice, shows the [Debug de Filtros] (also written to
+     the log), with what to check: whether the selection CNV matches the
+     field and position defined in the DEF, or whether the chosen tables
+     have these codes.
 
   c) *"Inconsistent log"* — the DEF named in the log does not exist or
      the log is malformed.

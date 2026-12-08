@@ -16,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("TabWon")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Thiago Rodrigues - GNU GPL v3")]
 [assembly: AssemblyTrademark("TabWon")]
-[assembly: AssemblyVersion("1.0.4.0")]
-[assembly: AssemblyFileVersion("1.0.4.0")]
-[assembly: AssemblyInformationalVersion("1.00.4")]
+[assembly: AssemblyVersion("1.0.5.0")]
+[assembly: AssemblyFileVersion("1.0.5.0")]
+[assembly: AssemblyInformationalVersion("1.00.5")]
 [assembly: ComVisible(false)]
 
 namespace TabWonLoader
@@ -50,9 +50,12 @@ namespace TabWonLoader
         static readonly int[] CorteLetras = { 0, 69, 167, 300, 483, 580 };
         const int PosicaoMolecula = 3;
         const double CicloOndaMs = 2600, AtrasoLetraMs = 110, PuloMs = 420;
+        const double CicloFundoMs = 5200;
         const int FolgaJanelaSegundos = 20;
         static readonly Color Azul = Color.FromArgb(31, 95, 168);
         static readonly Color AzulClaro = Color.FromArgb(220, 231, 241);
+        static readonly Color FundoBase = Color.FromArgb(253, 249, 238);
+        static readonly Color FundoBrilho = Color.FromArgb(240, 211, 128);
 
         [DllImport("user32.dll")]
         static extern bool AllowSetForegroundWindow(int processId);
@@ -253,13 +256,49 @@ namespace TabWonLoader
             return (float)(Math.Sin(p / PuloMs * Math.PI) * alturaLogo * 0.12);
         }
 
+        void PintarFundo(Graphics g, int w, int h)
+        {
+            if (w <= 0 || h <= 0) return;
+            try
+            {
+                using (LinearGradientBrush baseFundo = new LinearGradientBrush(new Rectangle(0, 0, w + 1, h + 1),
+                                                                               FundoBase, Color.White, -45f))
+                    g.FillRectangle(baseFundo, 0, 0, w, h);
+                double comp = Math.Sqrt((double)w * w + (double)h * h);
+                float ux = (float)(w / comp), uy = (float)(-h / comp);
+                float vx = uy, vy = -ux;
+                float sMin = (float)(-(double)h * h / comp), sMax = (float)((double)w * w / comp);
+                float faixa = (float)Math.Max(40.0, comp * 0.45);
+                double p = (relogio.ElapsedMilliseconds % CicloFundoMs) / CicloFundoMs;
+                double suave = 0.5 - 0.5 * Math.Cos(p * Math.PI);
+                float centro = (float)(sMin - faixa / 2f + suave * (sMax - sMin + faixa));
+                float s1 = centro - faixa / 2f, s2 = centro + faixa / 2f, t = (float)comp * 2f;
+                PointF a = new PointF(s1 * ux, s1 * uy), b = new PointF(s2 * ux, s2 * uy);
+                PointF[] area = new PointF[] {
+                    new PointF(a.X - t * vx, a.Y - t * vy), new PointF(a.X + t * vx, a.Y + t * vy),
+                    new PointF(b.X + t * vx, b.Y + t * vy), new PointF(b.X - t * vx, b.Y - t * vy) };
+                using (LinearGradientBrush brilho = new LinearGradientBrush(a, b, Color.Transparent, Color.Transparent))
+                {
+                    ColorBlend mistura = new ColorBlend(3);
+                    mistura.Colors = new Color[] { Color.FromArgb(0, FundoBrilho), Color.FromArgb(120, FundoBrilho),
+                                                   Color.FromArgb(0, FundoBrilho) };
+                    mistura.Positions = new float[] { 0f, 0.5f, 1f };
+                    brilho.InterpolationColors = mistura;
+                    brilho.WrapMode = WrapMode.TileFlipXY;
+                    g.FillPolygon(brilho, area);
+                }
+            }
+            catch { g.Clear(Color.White); }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            int w = ClientSize.Width, h = ClientSize.Height;
+            PintarFundo(g, w, h);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            int w = ClientSize.Width, h = ClientSize.Height;
             int y = S(30);
             if (logo != null)
             {

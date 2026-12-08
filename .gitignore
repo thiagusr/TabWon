@@ -28,9 +28,12 @@ Compilado/
 # --- Criados pelo TabWon durante o uso (pessoais de cada instalacao) ---
 TabWon_configs/.usuarios/
 TabWon_configs/.cache_dbc/
+TabWon_parquet/
 TabWon_configs/.backups_consultas/
 TabWon_configs/TabWon_logs.log
 TabWon_configs/TabWon_logs_sql.log
+TabWon_configs/TabWon_analises.json
+TabWon_configs/TabWon_configs.ini
 TabWon_configs/TabWon_cache_pasta.txt
 *.lock
 *.tmp

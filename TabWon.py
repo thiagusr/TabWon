@@ -14,6 +14,7 @@ import hashlib
 import collections
 import shutil
 import json
+import uuid
 import math
 import statistics
 import calendar as _calendar
@@ -66,7 +67,7 @@ class _DuckDBSobDemanda:
 
 duckdb = _DuckDBSobDemanda()
 
-VERSAO = "1.00.4"
+VERSAO = "1.00.5"
 COR_FUNDO = "#F5F5F5"
 COR_SUPER_LOG = "#1565C0"
 COR_TRAVADO = "#ECECEC"
@@ -86,16 +87,57 @@ PASTA_DADOS = PASTA_CONFIGS
 
 LOG_FILE = os.path.join(PASTA_CONFIGS, "TabWon_logs.log")
 CONVERSOR_EXE = os.path.join(PASTA_CONFIGS, "TabWonDBC.exe")
-CACHE_DIR = os.path.join(PASTA_CONFIGS, ".cache_dbc")
+CACHE_DIR = os.path.join(PASTA_SCRIPT, "TabWon_parquet")
+
+
+def _migrar_cache_antigo(antigo, novo):
+    if not os.path.isdir(antigo) or os.path.normcase(os.path.abspath(antigo)) == os.path.normcase(os.path.abspath(novo)):
+        return
+    try:
+        if not os.path.exists(novo):
+            os.rename(antigo, novo)
+        else:
+            import json as _json
+            for nome in os.listdir(antigo):
+                if nome == "_index.json" or nome.startswith("tmp_"): continue
+                o = os.path.join(antigo, nome); d = os.path.join(novo, nome)
+                try:
+                    if os.path.isfile(o) and not os.path.exists(d): os.replace(o, d)
+                except OSError: pass
+            try:
+                with open(os.path.join(antigo, "_index.json"), "r", encoding="utf-8") as f_: velho = _json.load(f_)
+                ni = os.path.join(novo, "_index.json")
+                try:
+                    with open(ni, "r", encoding="utf-8") as f_: atual = _json.load(f_)
+                except Exception: atual = {}
+                if isinstance(velho, dict) and isinstance(atual, dict):
+                    for k_, v_ in velho.items(): atual.setdefault(k_, v_)
+                    with open(ni + ".tmp", "w", encoding="utf-8") as f_: _json.dump(atual, f_)
+                    os.replace(ni + ".tmp", ni)
+            except Exception: pass
+            shutil.rmtree(antigo, ignore_errors=True)
+        if os.name == "nt":
+            try:
+                import ctypes
+                atual_ = ctypes.windll.kernel32.GetFileAttributesW(str(novo))
+                if atual_ != -1 and (atual_ & 0x02): ctypes.windll.kernel32.SetFileAttributesW(str(novo), atual_ & ~0x02)
+            except Exception: pass
+    except Exception:
+        pass
+
+
+_cache_personalizado = False
 try:
     with open(os.path.join(PASTA_CONFIGS, "TabWon_cache_pasta.txt"), "r", encoding="utf-8-sig") as _f:
         _pasta_cfg = _f.read().strip()
     if _pasta_cfg:
         os.makedirs(_pasta_cfg, exist_ok=True)
-        CACHE_DIR = _pasta_cfg
+        CACHE_DIR = _pasta_cfg; _cache_personalizado = True
 except Exception:
     pass
-INDEX_CACHE = os.path.join(CACHE_DIR, "_index.json")
+if not _cache_personalizado: _migrar_cache_antigo(os.path.join(PASTA_CONFIGS, ".cache_dbc"), CACHE_DIR)
+INDEX_CACHE = os.path.join(CACHE_DIR, "TabWon_Parquet.ini")
+INDEX_CACHE_ANTIGO = os.path.join(CACHE_DIR, "_index.json")
 SOBRE_FILE = os.path.join(PASTA_CONFIGS, "TabWon_sobre.txt")
 AJUDA_FILE = os.path.join(PASTA_CONFIGS, "TabWon_ajuda.txt")
 CACHE_LOCAL = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "TabWon", "cache_dbc")
@@ -195,10 +237,17 @@ _INI_PADRAO = """[menu]
 editores = 1          # 1|0 exibe ou oculta no menu os itens de criação/edição de DEF e CNV
 consultorSQL = 1      # 1|0 exibe ou oculta no menu o consultor SQL
 conversor = 1         # 1|0 exibe ou oculta no menu o conversor DBF ⟺ DBC
+estruturadbf = 1      # 1|0 exibe ou oculta no menu o item Ver estrutura DBF
+analises = 1          # 1|0 exibe ou oculta no menu as Análises cruzadas
 
 [consultas]
-renomear = 1          # 1|0 exibe ou oculta no gerenciador a opção renomear
+renomear = 1          # 1|0 exibe ou oculta no gerenciador a opção editar (nome, identificador e privacidade)
 excluir = 1           # 1|0 exibe ou oculta no gerenciador a opção excluir
+privado = 1           # 1|0 permite salvar como privado (identificador Particular, visível só para quem criou)
+recentes = 100        # quantas últimas pesquisas guardar por usuário (1 a 1000)
+
+[analises]
+pastasrede = 0        # 1|0 permite usar pastas da rede nas Análises cruzadas (padrão 0 = só pastas deste computador)
 
 [cores]
 paletas = TabWon_estilo_padrao.cor;TabWon_estilo_marinho.cor;TabWon_estilo_suave.cor;TabWon_estilo_sepia.cor;TabWon_estilo_contraste.cor;TabWon_estilo_floresta.cor;TabWon_estilo_lavanda.cor;TabWon_estilo_grafite.cor;TabWon_estilo_turquesa.cor;TabWon_estilo_terracota.cor    # Lista de estilos de cores disponíveis
@@ -542,7 +591,6 @@ TEXTOS_PT = {
     'TX_CTRL_CTRL_CTRL_0': 'Ctrl + / Ctrl − / Ctrl+0',
     'TX_AUMENTAR_DIMINUIR_OU_RESTAURAR_A': 'Aumentar, diminuir ou restaurar a letra da tabela',
     'TX_GERAL': 'Geral',
-    'TX_ESTA_LISTA_DE_ATALHOS': 'Esta lista de atalhos',
     'TX_SHIFT_CLIQUE_NA': 'Shift + clique na ⚙',
     'TX_ESC': 'Esc',
     'TX_FECHAR_A_JANELA_ABERTA': 'Fechar a janela aberta',
@@ -1170,8 +1218,6 @@ TEXTOS_PT = {
     'TX_EXCLUI_DEFINITIVAMENTE_OS_DBF_SELECIONAD': 'Exclui definitivamente os DBF selecionados',
     'TX_RENOMEIA_O_DBC_SELECIONADO_RESPEITANDO': 'Renomeia o DBC selecionado respeitando o padrão de nome da pasta',
     'TX_EXCLUI_DEFINITIVAMENTE_OS_DBC_SELECIONAD': 'Exclui definitivamente os DBC selecionados',
-    'TX_VERIFICAR_INTEGRIDADE': '🔍 Verificar integridade',
-    'TX_DESCOMPACTA_OS_DBC_SELECIONADOS_SEM': 'Descompacta os DBC selecionados sem gravar nada e confere\no CRC e o tamanho, mostrando o resultado de cada um',
     'TX_MOTOR_TABWONDBC_RAPIDO': 'Motor: TabWonDBC{1} (rápido)',
     'TX_MOTOR_TABWONDBC_RAPIDO_TESTE_DE': 'Motor: TabWonDBC{1} (rápido) · teste de CRC em Python — atualize para a 2.2',
     'TX_MOTOR_PYTHON_LENTO_A_CONVERSAO': 'Motor: Python (lento) — {1}; a conversão rápida requer a 2.1',
@@ -1209,7 +1255,6 @@ TEXTOS_PT = {
     'TX_UNIDADES_DIFERENTES': 'unidades diferentes',
     'TX_ORIGEM_E_DESTINO_SAO_O': 'origem e destino são o mesmo arquivo',
     'TX_ARQUIVO_S_CONCLUIDO_S_EM': '✓ {1} arquivo(s) concluído(s) em {2} s',
-    'TX_OPERACAO_CANCELADA_ARQUIVO_S_CONCLUIDO': 'Operação cancelada. {1} arquivo(s) concluído(s) antes do cancelamento.',
     'TX_ERRO_S': '· {1} erro(s)',
     'LB_DBC_VERIFICADO_S_INTEGRO_S': '🔍 {1} DBC verificado(s): {2} íntegro(s)',
     'LB_CANCELADO': '· cancelado',
@@ -1249,7 +1294,6 @@ TEXTOS_PT = {
     'TX_DETALHE': 'Detalhe',
     'TX_INTEGRO': '✓ Íntegro',
     'TX_FALHA': '✗ Falha',
-    'LB_ARQUIVOS_COM_FALHA_DEVEM_SER': 'Arquivos com falha devem ser baixados ou convertidos novamente.',
     'TX_VERIFICANDO': 'Verificando',
     'TK_CORRIGIR_LOCAL': 'Corrigir local',
     'LB_ESTA_NA_PASTA_QUE_PELOS': 'está na pasta {1},\nque pelos DEFs só aceita nomes no padrão {2}.',
@@ -1388,20 +1432,14 @@ TEXTOS_PT = {
     'TX_MODO_DE_COR_PALETA': 'Modo de cor: {1} · paleta {2}',
     'MSG_NAO_FOI_POSSIVEL_GERAR_O': 'Não foi possível gerar o relatório:\n{1}',
     'MSG_NENHUMA_CONSULTA_SALVA_AINDA': 'Nenhuma consulta salva ainda.',
-    'TK_RODAR_CONSULTAS_EM_LOTE': 'Rodar consultas em lote',
-    'LB_RODAR_CONSULTAS_EM_LOTE': '▶▶  Rodar consultas em lote',
-    'LB_MARQUE_AS_CONSULTAS_SALVAS_CADA': 'Marque as consultas salvas. Cada uma é executada e gravada em um XLSX (com log) na pasta escolhida, com o nome da consulta.',
-    'LB_0_MARCADA_S': '0 marcada(s)',
+    'TK_RODAR_CONSULTAS_EM_LOTE': 'Consultas em lote',
+    'LB_RODAR_CONSULTAS_EM_LOTE': '▶▶  Consultas em lote',
     'BT_MARCAR_TODAS': 'Marcar todas',
     'BT_DESMARCAR': 'Desmarcar',
-    'LB_SALVAR_NA_PASTA': 'Salvar na pasta:',
     'BT_ESCOLHER': '📁 Escolher…',
-    'CK_ABRIR_A_PASTA_AO_TERMINAR': 'Abrir a pasta ao terminar',
     'MSG_MARQUE_PELO_MENOS_UMA_CONSULTA': 'Marque pelo menos uma consulta.',
     'MSG_ESCOLHA_UMA_PASTA_QUE_EXISTA': 'Escolha uma pasta que exista.',
     'BT_RODAR': '▶ Rodar',
-    'TK_RODANDO_CONSULTAS_EM_LOTE': 'Rodando consultas em lote',
-    'LB_RODANDO_CONSULTAS_EM_LOTE': '▶▶  Rodando consultas em lote',
     'BT_PARAR_DEPOIS_DESTA': '✖ Parar depois desta',
     'LB_PARANDO': 'Parando…',
     'TX_CONSULTA_NAO_ENCONTRADA_FOI_RENOMEADA': 'consulta não encontrada (foi renomeada ou excluída?)',
@@ -1460,6 +1498,10 @@ TEXTOS_PT = {
     'TX_NENHUM_DBC_PODE_SER_LIDO': 'Nenhum DBC pôde ser lido.',
     'TX_APOS_OS_FILTROS_NAO_RESTARAM': 'Após os filtros, não restaram registros.',
     'TX_TODOS_OS_REGISTROS_TEM_CODIGOS': 'Todos os registros têm códigos não classificados na linha ou na coluna (Não classificados = Ignorar).',
+    'TX_LINHA_SEM_VALOR_NO_CNV': 'Linha "{1}" (campo {2}, posição {3}, {4} caracteres): nenhum valor do arquivo está no CNV.',
+    'TX_COLUNA_SEM_VALOR_NO_CNV': 'Coluna "{1}" (campo {2}, posição {3}, {4} caracteres): nenhum valor do arquivo está no CNV.',
+    'TX_VALORES_DO_ARQUIVO_EXEMPLOS': 'Valores do arquivo (exemplos): {1}',
+    'TX_CODIGOS_DO_CNV_EXEMPLOS': 'Códigos do CNV (exemplos): {1}',
     'TX_O_AGRUPAMENTO_RESULTOU_EM_TABELA': 'O agrupamento resultou em tabela vazia.',
     'TX_ERRO_NA_TABULACAO': 'ERRO na tabulação: {1}',
     'TX_ALGUNS_AJUSTES_NAO_PUDERAM_SER': 'Alguns ajustes não puderam ser reaplicados porque as colunas base não existem neste resultado (o novo DBC pode ter outro período):',
@@ -1957,7 +1999,6 @@ TEXTOS_PT = {
     'TX_A_CONSULTA_RETORNOU_LINHAS_A': 'A consulta retornou {1} linhas; a tela mostra as primeiras {2}. Use o Consultor SQL para exportar tudo.',
     'TX_FALHOU_NO_TESTE_DE_INTEGRIDADE': '{1}: FALHOU no teste de integridade ({2}). Converta novamente.',
     'TX_ERRO_AO_LER_ARQUIVO': '(Erro ao ler arquivo: {1})',
-    'TX_ERRO_AO_GRAVAR_O_XLSX': 'erro ao gravar o XLSX: {1}',
     'TX_PADRAO_2': 'Padrão',
     'TX_CATEGORIAS': 'Categorias: {1}',
     'TX_CATEGORIAS_LINHA_S_COM_PROBLEMA': 'Categorias: {1}   ⚠ {2} linha(s) com problema',
@@ -2016,7 +2057,7 @@ TEXTOS_PT = {
     'LB_IDIOMA_PADRAO': 'Idioma padrão:',
     'LB_IDIOMAS_DISPONIVEIS_PARA_OS_USUARIOS': 'Idiomas disponíveis para os usuários (marque e ordene):',
     'TX_ULTIMAS_PESQUISAS': 'Últimas pesquisas',
-    'TX_AS_10_ULTIMAS_TABULACOES_COM': 'As 10 últimas tabulações, com todos os ajustes e gráficos. Executar leva direto ao resultado.',
+    'TX_AS_10_ULTIMAS_TABULACOES_COM': 'As {1} últimas tabulações, com todos os ajustes e gráficos. Executar leva direto ao resultado.',
     'TX_CONSULTA': 'Consulta',
     'TX_AJUSTES': 'Ajustes',
     'TX_EXECUTAR': 'Executar',
@@ -2124,6 +2165,495 @@ TEXTOS_PT = {
     'TX_NOV_DISCRIMINAR_NULOS': 'Modo Discriminar: campos sem valor aparecem como "(em branco)" e não interrompem mais a tabulação quando há também códigos inválidos.',
     'TX_COPIAR_TRECHO_SELECIONADO': 'Copiar o trecho selecionado da tabela',
     'TX_SELECIONAR_TABELA_INTEIRA': 'Selecionar a tabela inteira',
+    'TX_CARACTERE': 'Caractere',
+    'TX_LOGICO': 'Lógico',
+    'TX_NUMERICO': 'Numérico',
+    'TX_NUMERICO_FLUTUANTE': 'Numérico flutuante',
+    'TX_DATA_E_HORA': 'Data e hora',
+    'TX_DUPLO': 'Duplo',
+    'TX_MEMO': 'Memo',
+    'TX_CARACTERE_VARIAVEL': 'Caractere variável',
+    'TX_GERAL_BINARIO': 'Geral (binário)',
+    'TX_IMAGEM_BINARIO': 'Imagem (binário)',
+    'TX_BINARIO': 'Binário',
+    'TX_BINARIO_VARIAVEL': 'Binário variável',
+    'TX_CONTROLE_SISTEMA': 'Controle (sistema)',
+    'TX_ARQUIVO_MUITO_PEQUENO_PARA_SER_DBF': 'arquivo muito pequeno para ser DBF',
+    'TX_CABECALHO_DBF_INVALIDO': 'cabeçalho DBF inválido',
+    'TX_NENHUM_CAMPO_ENCONTRADO_NO': 'nenhum campo encontrado no cabeçalho',
+    'TX_SO_OS_REGISTROS_COM_CORRESPONDENCIA': 'Só os registros com correspondência nas duas tabelas',
+    'TX_TODOS_OS_REGISTROS_DA_1A_TABELA_E': 'Todos os registros da 1ª tabela e os correspondentes da 2ª',
+    'TX_TODOS_OS_REGISTROS_DA_2A_TABELA_E': 'Todos os registros da 2ª tabela e os correspondentes da 1ª',
+    'TX_TODOS_OS_REGISTROS_DAS_DUAS_TABELAS': 'Todos os registros das duas tabelas',
+    'TX_SO_OS_REGISTROS_COM_CORRESPONDENCIA_2': 'Só os registros com correspondência em {1} e {2}',
+    'TX_TODOS_OS_REGISTROS_DE_E_OS': 'Todos os registros de {1} e os correspondentes de {2}',
+    'TX_TODOS_OS_REGISTROS_DE_E_DE': 'Todos os registros de {1} e de {2}',
+    'TX_A_TABELA_NAO_ESTA_LIGADA_AS_DEMAIS': 'A tabela {1} não está ligada às demais: cada registro dela é combinado com todos os outros (produto cartesiano). Arraste um campo para ligá-la.',
+    'TX_NENHUM_CAMPO_MARCADO_O_RESULTADO': 'Nenhum campo marcado: o resultado traz todos os campos (SELECT *).',
+    'TX_SALVAR_COMO_PRIVADO_SO_VOCE_VE': '🔒 Salvar como privado (só você vê)',
+    'TX_PRIVADO_RECEBE_O_IDENTIFICADOR': 'Privado: recebe o identificador Particular e só aparece para você.\nDepois, em Gerenciar consultas → Editar, você pode publicá-lo\n(escolhendo um identificador) ou compartilhar uma cópia com outro usuário.',
+    'TX_CTRL_CLIQUE_ESCOLHE_VARIOS': 'Ctrl + clique escolhe vários.',
+    'TX_ESCOLHA_PELO_MENOS_UM_USUARIO': 'Escolha pelo menos um usuário.',
+    'TX_NAO_HA_IDENTIFICADORES_CONFIGURADOS': 'Não há identificadores configurados: o item fica sem identificador.\nContinuar?',
+    'TX_REQUER_O_TABWONDBC_EXE_NA_PASTA': 'Requer o TabWonDBC.exe na pasta TabWon_configs.',
+    'TX_TODOS_OS_DBC_LISTADOS_JA_TEM': 'Todos os DBC listados já têm Parquet: as tabulações deles já são rápidas.',
+    'TX_NENHUM_DBC_LISTADO': 'Nenhum DBC listado.',
+    'TX_GERA_O_PARQUET_DOS_DBC_LISTADOS_QUE': 'Gera o Parquet dos {1} DBC listados que ainda não têm, deixando as próximas\ntabulações mais rápidas para todos os usuários. Ficam na pasta TabWon_parquet,\nao lado do executável. Os DBC não são alterados.',
+    'TX_GERANDO_PARQUET': 'Gerando Parquet',
+    'TX_A_DE_DBC': '{1}: {2} a {3} de {4} DBC ({5}{6})',
+    'TX_O_PARQUET_NAO_FOI_GERADO': 'o Parquet não foi gerado',
+    'TX_ESTRUTURA_DBF': 'Estrutura DBF',
+    'TX_ESTRUTURA_DBF_2': '🧾 Estrutura DBF',
+    'TX_ABRIR_DBF_OU_DBC': '📁 Abrir DBF ou DBC…',
+    'TX_LE_SO_O_CABECALHO_DO_ARQUIVO_E': 'Lê só o cabeçalho do arquivo: é rápido mesmo em arquivos grandes ou na rede.\nAceita DBF e DBC do DATASUS (o cabeçalho do DBC não é compactado).',
+    'TX_ABRA_UM_ARQUIVO_DBF_OU_DBC_PARA_VER': 'Abra um arquivo DBF ou DBC para ver os campos.',
+    'TX_DECIMAIS': 'Decimais',
+    'TX_TIPO_SQL': 'Tipo SQL',
+    'TX_NOME_DA_TABELA_NO_CREATE_TABLE': 'Nome da tabela no CREATE TABLE (padrão: nome do arquivo)',
+    'TX_SALVAR_SQL': '💾 Salvar .sql…',
+    'TX_COPIAR_LISTA_DE_CAMPOS': '📋 Copiar lista de campos',
+    'TX_COPIA_A_TABELA_DE_CAMPOS_COM': 'Copia a tabela de campos (com títulos), separada por tabulação, para colar no Excel',
+    'TX_ABRIR_DBF_OU_DBC_2': 'Abrir DBF ou DBC',
+    'TX_DBF_E_DBC': 'DBF e DBC',
+    'TX_NAO_FOI_POSSIVEL_LER_O_CABECALHO_DE': 'Não foi possível ler o cabeçalho de\n{1}\n\n{2}',
+    'TX_DESCONHECIDO': 'Desconhecido',
+    'TX_CAMPO_S': '{1} campo(s)',
+    'TX_REGISTRO_S': '{1} registro(s)',
+    'TX_ARQUIVO_DE': 'arquivo de {1}',
+    'TX_REGISTRO_DE_BYTES': 'registro de {1} bytes',
+    'TX_ATUALIZADO_EM': 'atualizado em {1}',
+    'TX_CODIFICACAO': 'codificação {1}',
+    'TX_CODIFICACAO_NAO_INFORMADA': 'codificação não informada',
+    'TX_DBC_DADOS_COMPACTADOS': 'DBC (dados compactados)',
+    'TX_SALVAR_CREATE_TABLE': 'Salvar CREATE TABLE',
+    'TX_SCRIPT_SQL': 'Script SQL',
+    'TX_SALVO_EM': '✓ Salvo em {1}',
+    'TX_NAO_FOI_POSSIVEL_SALVAR': 'Não foi possível salvar:\n{1}',
+    'TX_CAMPO_S_COPIADO_S': '✓ {1} campo(s) copiado(s)',
+    'TX_SQL_COPIADO_2': '✓ SQL copiado',
+    'TX_ANALISES_CRUZADAS': 'Análises cruzadas',
+    'TX_ANALISES_CRUZADAS_2': '🔀 Análises cruzadas',
+    'TX_LIGUE_CAMPOS_DE_VARIOS_DBF': 'Ligue campos de vários DBF arrastando um campo até o campo correspondente de outra tabela. Somente leitura: nenhum arquivo é alterado.',
+    'TX_ESCOLHER_PASTA': '📁 Escolher pasta…',
+    'TX_PASTA_COM_OS_ARQUIVOS_DBF_E_DBC_A': 'Pasta com os arquivos DBF (e DBC) a cruzar',
+    'TX_PASTAS_DA_REDE_ESTAO_DESATIVADAS': 'Pastas da rede estão desativadas nas Configurações avançadas',
+    'TX_ARQUIVOS_DA_PASTA': 'Arquivos da pasta',
+    'TX_FILTRAR_OS_ARQUIVOS_PELO_NOME': 'Filtrar os arquivos pelo nome',
+    'TX_ADICIONAR_A_AREA': '➕ Adicionar à área',
+    'TX_COLOCA_O_ARQUIVO_SELECIONADO_NA': 'Coloca o arquivo selecionado na área de desenho (ou dê duplo clique nele).\nO mesmo arquivo pode entrar mais de uma vez, com outro apelido.',
+    'TX_CONTAR_POR_CAMPOS_MARCADOS': 'Contar por campos marcados',
+    'TX_AGRUPA_PELOS_CAMPOS_MARCADOS_E': 'Agrupa pelos campos marcados e acrescenta a coluna QTD (GROUP BY com COUNT)',
+    'TX_SEM_REPETIDOS': 'Sem repetidos',
+    'TX_MOSTRA_CADA_COMBINACAO_DE_VALORES': 'Mostra cada combinação de valores uma só vez (DISTINCT)',
+    'TX_LIMITE': 'Limite:',
+    'TX_QUANTIDADE_MAXIMA_DE_LINHAS_0_SEM': 'Quantidade máxima de linhas (0 = sem limite)',
+    'TX_COPIA_O_RESULTADO_MOSTRADO_COM': 'Copia o resultado mostrado (com títulos), separado por tabulação, para colar no Excel',
+    'TX_ESCOLHA_UMA_PASTA': 'Escolha uma pasta.',
+    'TX_ERRO_AO_LER_A_PASTA': 'Erro ao ler a pasta: {1}',
+    'TX_ARQUIVO_S_DBF_DBC_CLIQUE_EM_PARA': '{1} arquivo(s) DBF/DBC.  Clique em ▸ para ver os campos.',
+    'TX_ARQUIVO_S_DBF_DBC_DE_CLIQUE_EM_PARA': '{1} arquivo(s) DBF/DBC de {2}.  Clique em ▸ para ver os campos.',
+    'TX_PASTA_NAO_ENCONTRADA_4': 'Pasta não encontrada:\n{1}',
+    'TX_PASTAS_DA_REDE_ESTAO_DESATIVADAS_2': 'Pastas da rede estão desativadas nas Configurações avançadas. Escolha uma pasta deste computador.',
+    'TX_PASTA_COM_OS_ARQUIVOS_DBF': 'Pasta com os arquivos DBF',
+    'TX_TROCAR_DE_PASTA_LIMPA_A_AREA_DE': 'Trocar de pasta limpa a área de desenho. Continuar?',
+    'TX_1_ESCOLHA_A_PASTA_E_DE_DUPLO_CLIQUE': '1. Escolha a pasta e dê duplo clique num arquivo à esquerda para colocá-lo aqui.\n\n2. Arraste um campo de uma tabela até o campo correspondente de outra para ligá-las.\n\n3. Marque ☑ os campos que devem aparecer no resultado e clique em ▶ Executar.',
+    'TX_INVERTER_O_SENTIDO': '⇄ Inverter o sentido',
+    'TX_EXCLUIR_LIGACAO': '✖ Excluir ligação',
+    'TX_LIGACOES_2': 'Ligações',
+    'TX_JUNCAO': 'Junção',
+    'TX_NENHUMA_LIGACAO': '(nenhuma ligação)',
+    'TX_TIPO_DE_JUNCAO_DA_LIGACAO': 'Tipo de junção da ligação selecionada:',
+    'TX_NAO_FOI_POSSIVEL_LER_OS_CAMPOS_DE': 'Não foi possível ler os campos de\n{1}',
+    'TX_ARRASTE_PARA_MOVER_BOTAO_DIREITO': 'Arraste para mover · botão direito: apelido, marcar todos, remover',
+    'TX_CLIQUE_PARA_INCLUIR_O_CAMPO_NO': '☐ clique para incluir o campo no resultado\nArraste um campo até o campo de outra tabela para ligá-las',
+    'TX_ESSA_LIGACAO_JA_EXISTE': 'Essa ligação já existe.',
+    'TX_LIGACAO_CRIADA_BOTAO_DIREITO_NA': 'Ligação criada: {1}.{2} → {3}.{4}  (botão direito na ligação muda o tipo de junção)',
+    'TX_MUDAR_APELIDO': '✎ Mudar apelido…',
+    'TX_MARCAR_TODOS_OS_CAMPOS': '☑ Marcar todos os campos',
+    'TX_DESMARCAR_TODOS': '☐ Desmarcar todos',
+    'TX_REMOVER_DA_AREA': '✖ Remover da área',
+    'TX_APELIDO_DA_TABELA': 'Apelido da tabela',
+    'TX_APELIDO_USADO_NO_SQL_LETRAS_NUMEROS': 'Apelido usado no SQL (letras, números e _):',
+    'TX_APELIDO': 'Apelido',
+    'TX_JA_EXISTE_UMA_TABELA_COM_O_APELIDO': 'Já existe uma tabela com o apelido {1}.',
+    'TX_SQL_EDITADO_A_MAO_O_DESENHO_NAO_O': '✎ SQL editado à mão: o desenho não o altera mais.',
+    'TX_COLOQUE_PELO_MENOS_UMA_TABELA_NA': 'Coloque pelo menos uma tabela na área de desenho.',
+    'TX_HA_TABELAS_SEM_LIGACAO_O_RESULTADO': 'Há tabelas sem ligação: o resultado combina cada registro de uma com todos os da outra e pode ficar enorme.\n\nExecutar mesmo assim?',
+    'TX_LENDO_OS_ARQUIVOS': 'Lendo os arquivos…',
+    'TX_LENDO_2': 'Lendo {1}…',
+    'TX_CONVERTENDO_DBC_S_PARA_PARQUET': 'Convertendo {1} DBC(s) para Parquet…',
+    'TX_SQL_VALIDO_S_2': '✔ SQL válido ({1} s).',
+    'TX_SALVAR_RESULTADO_2': 'Salvar resultado',
+    'TX_LINHA_S_GRAVADAS_EM': '✔ {1} linha(s) gravadas em {2}',
+    'TX_LINHA_S_EM_S_2': '✔ {1} linha(s) em {2} s',
+    'TX_LINHA_S_EM_S_MOSTRANDO_SO_AS': '✔ {1} linha(s) em {2} s — mostrando só as primeiras {3}; use Salvar resultado para ter tudo',
+    'TX_LINHA_S_COPIADA_S_COM_OS_TITULOS': '✔ {1} linha(s) copiada(s) com os títulos.',
+    'TX_COLOQUE_PELO_MENOS_UMA_TABELA_NA_2': 'Coloque pelo menos uma tabela na área antes de salvar.',
+    'TX_DESCARTAR_AS_ALTERACOES_DA_AREA_DE': 'Descartar as alterações da área de desenho?',
+    'TX_ARQUIVOS_NAO_ENCONTRADOS_NA_PASTA': 'Arquivos não encontrados na pasta (ficaram de fora):\n\n{1}',
+    'TX_SALVAR_3': '✓ Salvar',
+    'TX_NENHUM_OUTRO_USUARIO_USOU_O_TABWON': 'Nenhum outro usuário usou o TabWon nesta pasta ainda.',
+    'TX_COMPARTILHAR_UMA_COPIA': 'Compartilhar uma cópia',
+    'TX_COPIA_ENVIADA_PARA_USUARIO_S': '✔ Cópia enviada para {1} usuário(s).',
+    'TX_SALVAR_COMO_3': '💾 Salvar como…',
+    'TX_EDITAR_NOME_E_PRIVACIDADE': '✎ Editar nome e privacidade…',
+    'TX_COMPARTILHAR_UMA_COPIA_2': '👥 Compartilhar uma cópia…',
+    'TX_NAO_SALVAR': 'Não salvar',
+    'TX_VER_ESTRUTURA_DBF': '🧾 Ver estrutura DBF',
+    'TX_FILTRAR': '🔎 Filtrar:',
+    'TX_MOSTRA_SO_AS_PESQUISAS_CUJA_DATA': 'Mostra só as pesquisas cuja data, DEF ou consulta contenham o texto digitado',
+    'TX_PESQUISA_S': '{1} pesquisa(s)',
+    'TX_DE_PESQUISA_S': '{1} de {2} pesquisa(s)',
+    'TX_SERAO_APAGADOS_PARA_SEMPRE_DO': 'Serão apagados para sempre do TabWon:\n• suas preferências pessoais e suas últimas pesquisas;\n• seus itens privados (Particular): {1} entre consultas salvas e análises cruzadas.\n\nConsultas e análises públicas, e as cópias que você compartilhou com outros usuários, NÃO serão excluídas.\n\nDeseja continuar?',
+    'TX_APAGA_SUAS_PREFERENCIAS_ULTIMAS': 'Apaga suas preferências, últimas pesquisas e itens privados e fecha o TabWon\n(consultas e análises públicas ou compartilhadas são mantidas)',
+    'TX_VOLTAR_AO_LOG_ORIGINAL': '🧹 Voltar ao log original',
+    'TX_1O_CLIQUE_TIRA_OS_AJUSTES_DO': '1º clique: tira os ajustes do superlog e mantém as seleções (log original).\n2º clique: limpa todas as seleções.',
+    'TX_NAO_REGISTRADO': 'não registrado',
+    'TX_VOCE_2': 'você',
+    'TX_PUBLICA_TODOS_VEEM': '🌐 Pública: todos veem',
+    'TX_PRIVADA_SO_VOCE_VE': '🔒 Privada: só você vê',
+    'TX_CRIADA_POR': '{1}   ·   Criada por: {2}',
+    'TX_EDITAR_CONSULTA': 'Editar consulta',
+    'TX_EDITAR_CONSULTA_2': '✎ Editar consulta',
+    'TX_NOME_IDENTIFICADOR_E_PRIVACIDADE': 'Nome, identificador e privacidade.',
+    'TX_PRIVACIDADE_DA_CONSULTA': 'Privacidade da consulta.',
+    'TX_MARCADO_A_CONSULTA_FICA_COM_O': 'Marcado: a consulta fica com o identificador Particular e só você a vê.\nDesmarcado: a consulta é publicada com o identificador escolhido\ne passa a aparecer para todos os usuários.',
+    'TX_SO_QUEM_CRIOU_A_CONSULTA_PODE_TORNA': 'Só quem criou a consulta pode torná-la privada.',
+    'TX_FOI_PUBLICADA_AGORA_APARECE_PARA': "'{1}' foi publicada: agora aparece para todos.",
+    'TX_CONSULTA_PUBLICADA': 'Consulta publicada',
+    'TX_AGORA_E_PRIVADA_SO_VOCE_A_VE': "'{1}' agora é privada: só você a vê.",
+    'TX_CONSULTA_PRIVADA': 'Consulta privada',
+    'TX_CADA_USUARIO_ESCOLHIDO_RECEBE_UMA_2': "Cada usuário escolhido recebe uma cópia privada de\n'{1}'.\nA sua consulta continua igual.",
+    'TX_NAO_FOI_POSSIVEL_COMPARTILHAR': 'Não foi possível compartilhar:\n{1}',
+    'TX_COPIA_ENVIADA_PARA_USUARIO_S_ELA': 'Cópia enviada para {1} usuário(s). Ela aparece como privada para cada um.',
+    'TX_EDITAR': '✎ Editar',
+    'TX_EDITAR_NOME_IDENTIFICADOR_E': 'Editar nome, identificador e privacidade da consulta selecionada\n(publicar uma consulta privada ou torná-la privada)',
+    'TX_COMPARTILHAR': '👥 Compartilhar',
+    'TX_ENVIA_UMA_COPIA_DA_CONSULTA_PRIVADA': 'Envia uma cópia da consulta privada selecionada para outro usuário\nque já usou o TabWon (a cópia também fica privada, só para ele)',
+    'TX_COPIAR_SELECAO_COM_TITULOS_CTRL': '📋 Copiar seleção com títulos  Ctrl+Shift+C',
+    'TX_VER_ESTRUTURA_DBF_2': 'Ver estrutura DBF',
+    'TX_MOSTRA_OS_CAMPOS_DE_UM_DBF_NOME': 'Mostra os campos de um DBF (nome, tipo e tamanho) e exporta o CREATE TABLE em SQL',
+    'TX_MONTA_CONSULTAS_LIGANDO_CAMPOS_DE': 'Monta consultas ligando campos de vários DBF, como no Access',
+    'TX_PERMITIR_PASTAS_DA_REDE_NAS': '↳ permitir pastas da rede nas análises',
+    'TX_DESMARCADO_AS_ANALISES_CRUZADAS_SO': 'Desmarcado: as Análises cruzadas só aceitam pastas deste computador',
+    'TX_PERMITIR_EDITAR_CONSULTAS': 'Permitir editar consultas',
+    'TX_EDITAR_NOME_IDENTIFICADOR_E_2': 'Editar: nome, identificador e privacidade (publicar ou tornar privado)',
+    'TX_PERMITIR_SALVAR_COMO_PRIVADO': 'Permitir salvar como privado (Particular)',
+    'TX_ULTIMAS_PESQUISAS_GUARDADAS_POR': 'Últimas pesquisas guardadas por usuário:',
+    'TX_DE_1_A_1000_PADRAO_100': 'De 1 a 1000 (padrão 100)',
+    'TX_ITENS_DOS_USUARIOS': ' Itens dos usuários ',
+    'TX_USUARIO': 'Usuário:',
+    'TX_MOSTRAR': 'Mostrar:',
+    'TX_SO_PRIVADOS': 'Só privados',
+    'TX_SO_PUBLICOS': 'Só públicos',
+    'TX_DONO': 'Dono',
+    'TX_CRIADO_POR': 'Criado por',
+    'TX_TODOS_OS_USUARIOS': 'Todos os usuários',
+    'TX_ANALISE_CRUZADA': 'Análise cruzada',
+    'TX_PUBLICO_2': '🌐 Público',
+    'TX_PRIVADO_2': '🔒 Privado',
+    'TX_ITEM_NS_LISTADO_S_DE': '{1} item(ns) listado(s) de {2}.',
+    'TX_SELECIONE_ITENS_PRIVADOS': 'Selecione itens privados.',
+    'TX_PUBLICAR_ITEM_NS_COM_O': 'Publicar {1} item(ns) com o identificador:',
+    'TX_SELECIONE_ITENS_PUBLICOS': 'Selecione itens públicos.',
+    'TX_TORNAR_PRIVADO': 'Tornar privado',
+    'TX_PARA_QUAL_USUARIO_OS_ITENS_FICAM': 'Para qual usuário os itens ficam privados?\n(itens com criador registrado ficam com o próprio criador)',
+    'TX_TORNAR_ITEM_NS_PRIVADO_S_SO_QUEM': 'Tornar {1} item(ns) privado(s)? Só quem criou vai vê-los.',
+    'TX_SELECIONE_UM_ITEM': 'Selecione um item.',
+    'TX_NOVO_NOME_ATE_CARACTERES': 'Novo nome (até {1} caracteres):',
+    'TX_NOVO_NOME_ATE_CARACTERES_2': 'Novo nome (até {1} caracteres) — identificador: {2}:',
+    'TX_EXCLUIR_ITENS': 'Excluir itens',
+    'TX_EXCLUIR_PARA_SEMPRE_ITEM_NS': 'Excluir para sempre {1} item(ns)?\n\n{2}',
+    'TX_PUBLICA_OS_ITENS_PRIVADOS': 'Publica os itens privados selecionados com um identificador',
+    'TX_PUBLICAR': '🌐 Publicar…',
+    'TX_DEIXA_OS_ITENS_PUBLICOS': 'Deixa os itens públicos selecionados visíveis só para quem os criou',
+    'TX_TORNAR_PRIVADO_2': '🔒 Tornar privado…',
+    'TX_RENOMEIA_O_ITEM_SELECIONADO_MANTEM': 'Renomeia o item selecionado (mantém o identificador)',
+    'TX_RENOMEAR_2': '✎ Renomear…',
+    'TX_EXCLUI_PARA_SEMPRE_OS_ITENS': 'Exclui para sempre os itens selecionados',
+    'TX_ULTIMAS_PESQUISAS_INFORME_UM_NUMERO': 'Últimas pesquisas: informe um número de 1 a 1000.',
+    'TX_CONSULTA_SALVA_ELA_E_PRIVADA_SO': 'Consulta salva.\nEla é privada: só você a vê.',
+    'TX_NOV_BUSCA_VISIVEL': 'Busca nos resultados (Ctrl+F): a célula encontrada fica destacada e visível na hora, também ao rolar a tabela, e a busca só abre na tela de resultados; com Destacar linhas, a linha encontrada já aparece com a cor do destaque.',
+    'TX_NOV_COPIAR_TITULOS': 'Na tabela de resultados, o duplo clique não abre mais uma célula editável, e Ctrl+Shift+C (ou o botão direito) copia a seleção com os títulos das colunas.',
+    'TX_NOV_LIMPAR_DUAS_ETAPAS': '"Limpar seleções" com superlog carregado funciona em duas etapas: o 1º clique volta ao log original e mantém as seleções; o 2º limpa tudo.',
+    'TX_NOV_PASTA_PARQUET': 'O cache Parquet dos DBC fica na pasta visível TabWon_parquet, ao lado do executável (o cache antigo é migrado sozinho), com o índice TabWon_Parquet.ini: nome e data/hora de cada DBC, data/hora da conversão e o Parquet correspondente. No Conversor DBF ⟺ DBC, a lista usa esse índice para mostrar na hora, com fundo verde, os DBC que já têm Parquet, e o botão "Parquet", na linha de Renomear, Excluir e Integridade, mostra o percentual e gera só os que faltam, de todos ou dos selecionados. A conferência completa de que o Parquet veio do mesmo DBC é feita na hora de tabular; se não for o mesmo, o DBC é convertido de novo antes.',
+    'TX_NOV_ULTIMAS_100': 'Últimas pesquisas: o TabWon guarda as 100 últimas tabulações de cada usuário (quantidade ajustável nas Configurações avançadas), com filtro por data, DEF ou consulta.',
+    'TX_NOV_ESTRUTURA_DBF': 'Novo item de menu "Ver estrutura DBF", com ícone próprio: mostra nome, tipo, tamanho e decimais dos campos de um DBF ou DBC e exporta o CREATE TABLE em SQL padrão ou no formato de vários bancos de dados.',
+    'TX_NOV_ANALISES_CRUZADAS': 'Novo item de menu "Análises cruzadas", com ícone próprio, numa tela própria com o botão 🏠 para voltar ao TabWon: como no Access, liga campos de vários DBF arrastando um até o outro, gera o SQL, mostra o resultado e o salva em Excel, CSV ou texto com colunas alinhadas. O filtro é montado em "➕ Condição": tabela, campo, condição (igual, diferente, maior, menor, entre, contém, começa com, na lista, vazio…), valor e E/OU, inclusive pela quantidade (QTD) na contagem. O SQL fica num painel à direita, aberto e fechado pela faixa lateral, com o botão para copiá-lo; as análises podem ser salvas e reabertas, a lista Análises salvas tem as cores dos identificadores, e o botão Ligações tem ícone próprio.',
+    'TX_NOV_ITENS_PRIVADOS': 'Consultas e análises salvas podem ser privadas (identificador Particular, visíveis só para quem criou e com fundo escuro nas listas), publicadas depois ou compartilhadas como cópia com outro usuário; o botão Renomear virou Editar.',
+    'TX_NOV_ITENS_USUARIOS': 'Configurações avançadas: nova aba "Itens dos usuários" para publicar, tornar privado, renomear ou excluir itens de qualquer usuário, e novas opções para os itens de menu, os itens privados, as pastas da rede e as últimas pesquisas.',
+    'TX_NOV_EXCLUIR_PRIVADOS': '"Excluir minhas configurações" apaga também as últimas pesquisas e os itens privados do usuário; itens públicos e compartilhados são mantidos.',
+    'TX_NOV_COMPILAR_DBC': 'O compilar.bat também compila o TabWonDBC, a partir de uma cópia e sem alterar a pasta original, e põe só o TabWonDBC.exe em TabWon_configs (o código não vai para o TabWon_compilado), pronto para o gerar_instalador.bat.',
+    'TX_COPIAR_TRECHO_COM_TITULOS': 'Copiar o trecho selecionado com os títulos das colunas',
+    'TX_EXECUTAR_O_SQL': 'Executar o SQL',
+    'TX_ARRASTAR_UM_CAMPO_ATE_OUTRO': 'Arrastar um campo até outro',
+    'TX_LIGAR_AS_TABELAS': 'Ligar as tabelas',
+    'TX_BOTAO_DIREITO_NA_LIGACAO': 'Botão direito na ligação',
+    'TX_MUDAR_TIPO_JUNCAO_OU_EXCLUIR': 'Mudar o tipo de junção ou excluir',
+    'TX_JA_COM_PARQUET_FUNDO_VERDE': ' · {1} já com Parquet (fundo verde)',
+    'TX_ARQUIVO_S_JA_COM_PARQUET_FUNDO': '{1} arquivo(s) · {2} · {3} já com Parquet (fundo verde)',
+    'TX_VERIFICANDO_QUAIS_DBC_JA_TEM': 'Verificando quais DBC já têm Parquet. Os que já têm ficam com fundo verde na lista.\nEnquanto isso, as demais operações continuam disponíveis.',
+    'TX_GERA_O_PARQUET_DOS_DBC_SELECIONADOS': 'Gera o Parquet dos {1} DBC selecionados que ainda não têm.\nSem seleção, o botão gera o de todos os DBC listados.',
+    'TX_OS_DBC_SELECIONADOS_JA_TEM_PARQUET': 'Os DBC selecionados já têm Parquet (fundo verde). Sem seleção, o botão considera todos.',
+    'TX_GERA_O_PARQUET_DOS_DBC_LISTADOS_QUE_2': 'Gera o Parquet dos {1} DBC listados que ainda não têm, deixando as próximas\ntabulações mais rápidas para todos os usuários. Ficam na pasta TabWon_parquet,\nao lado do executável. Os DBC não são alterados.\nPara gerar só alguns, selecione-os antes na lista.',
+    'TX_GERAR_PARQUET_2': 'Gerar Parquet',
+    'TX_GERAR_O_PARQUET_DE_DBC_SELECIONADO': 'Gerar o Parquet de {1} DBC selecionado(s) ({2} compactados)?',
+    'TX_GERAR_O_PARQUET_DE_DBC_LISTADO_S': 'Gerar o Parquet de {1} DBC listado(s) ({2} compactados)?',
+    'TX_OS_ARQUIVOS_FICAM_EM': 'Os arquivos ficam em:',
+    'TX_DEPOIS_DISSO_AS_TABULACOES_QUE': 'Depois disso, as tabulações que usarem esses DBC não precisam convertê-los de novo.',
+    'TX_A_OPERACAO_PODE_SER_CANCELADA_A': 'A operação pode ser cancelada a qualquer momento.',
+    'TX_SQL': 'SQL',
+    'TX_CREATE_TABLE_FORMATO': 'CREATE TABLE  ·  Formato:',
+    'TX_SQL_TIPOS_PADRAO_ACEITOS_PELA': 'SQL: tipos padrão, aceitos pela maioria dos bancos de dados.\nOs demais usam os tipos próprios de cada banco.',
+    'TX_ANALISES_CRUZADAS_3': '{1} — Análises cruzadas',
+    'TX_VOLTAR_AO_TABWON': '🏠 Voltar ao TabWon',
+    'TX_FECHA_AS_ANALISES_CRUZADAS_E_VOLTA': 'Fecha as Análises cruzadas e volta à tela de tabulação do TabWon',
+    'TX_ANALISES_CRUZADAS_4': '🔀 ANÁLISES CRUZADAS',
+    'TX_VOCE_ESTA_FORA_DA_TELA_DE_TABULACAO': 'Você está fora da tela de tabulação. Ligue campos de vários DBF arrastando um campo até o campo correspondente de outra tabela. Somente leitura: nenhum arquivo é alterado.',
+    'TX_ANALISES_SALVAS': 'Análises salvas:',
+    'TX_SALVA_A_ANALISE_ABERTA_OU_PEDE_UM': 'Salva a análise aberta (ou pede um nome, se for nova)',
+    'TX_MAIS_OPCOES': '🛠 Mais opções ▾',
+    'TX_ANALISE_NOVA_AINDA_NAO_SALVA': '(análise nova, ainda não salva)',
+    'TX_PUBLICA': '🌐 pública',
+    'TX_PRIVADA': '🔒 privada',
+    'TX_SALVA_EM': '{1} · salva em {2}',
+    'TX_SALVAR_ANALISE': 'Salvar análise',
+    'TX_ANALISE_SALVA': "✔ Análise '{1}' salva.",
+    'TX_ABRIR_ANALISE': 'Abrir análise',
+    'TX_ANALISE_ABERTA': "Análise '{1}' aberta.",
+    'TX_ABRA_OU_SALVE_UMA_ANALISE_PRIMEIRO': 'Abra ou salve uma análise primeiro.',
+    'TX_EDITAR_ANALISE': 'Editar análise',
+    'TX_EDITAR_ANALISE_2': '✎ Editar análise',
+    'TX_MARCADO_A_ANALISE_FICA_COM_O': 'Marcado: a análise fica com o identificador Particular e só você a vê.\nDesmarcado: é publicada com o identificador escolhido.',
+    'TX_SO_QUEM_CRIOU_A_ANALISE_PODE_TORNA': 'Só quem criou a análise pode torná-la privada.',
+    'TX_PUBLICADA_AGORA_APARECE_PARA_TODOS': "✔ '{1}' publicada: agora aparece para todos.",
+    'TX_AGORA_E_PRIVADA_SO_VOCE_A_VE_2': "✔ '{1}' agora é privada: só você a vê.",
+    'TX_SO_ANALISES_PRIVADAS_PARTICULAR_SAO': 'Só análises privadas (Particular) são compartilhadas como cópia.\nAs públicas já aparecem para todos.',
+    'TX_CADA_USUARIO_ESCOLHIDO_RECEBE_UMA_3': "Cada usuário escolhido recebe uma cópia privada de\n'{1}'. A sua análise continua igual.",
+    'TX_EXCLUIR_ANALISE_SALVA': 'Excluir análise salva',
+    'TX_EXCLUIR_A_ANALISE_SALVA_OS_ARQUIVOS': "Excluir a análise salva '{1}'?\nOs arquivos DBF não são alterados.",
+    'TX_ANALISE_SALVA_EXCLUIDA': 'Análise salva excluída.',
+    'TX_NOVA_ANALISE': 'Nova análise',
+    'TX_NOVA_ANALISE_LIMPAR_A_AREA': '🆕 Nova análise (limpar a área)',
+    'TX_EXCLUIR_ANALISE_SALVA_2': '🗑 Excluir análise salva',
+    'TX_SALVAR_A_ANALISE_ANTES_DE_SAIR': 'Salvar a análise antes de sair?',
+    'TX_AGUARDE_A_EXECUCAO_TERMINAR': 'Aguarde a execução terminar.',
+    'TX_NOVA_ANALISE_SALVAR_COMO_EDITAR': 'Nova análise, salvar como, editar nome e privacidade, compartilhar ou excluir a análise salva',
+    'TX_AS_CORES_INDICAM_O_IDENTIFICADOR_AS': 'As cores indicam o identificador; as privadas (Particular) aparecem com fundo escuro.',
+    'TX_CADA_SELECAO_ENCONTRA_REGISTROS_MAS': 'Cada seleção encontra registros, mas nenhum registro atende a todas ao mesmo tempo.',
+    'TX_ITENS_PRIVADOS_RECEBEM_O_2': 'Itens privados recebem o identificador Particular e só aparecem para quem os criou,\nque pode publicá-los, despublicá-los ou compartilhar uma cópia com outro usuário.\nVale também para as análises salvas das Análises cruzadas.',
+    'TX_CONSULTAS_SALVAS_E_ANALISES_SALVAS': 'Consultas salvas e análises salvas (Análises cruzadas) de todos os usuários, inclusive os privados (Particular). Aqui é possível publicar, tornar privado, renomear ou excluir qualquer item. As ações valem na hora, sem depender de "Salvar no INI".',
+    'TX_NOV_DIAGNOSTICO_FILTROS': 'Quando as seleções não deixam nenhum registro, a tabela aparece com zeros, como no TabWin, com o aviso "As seleções ativas não retornaram nenhum registro" e o link "Mais informações", que mostra o [Debug de Filtros] com o que conferir (o mesmo texto vai para o log). Uma vez por sessão, o TabWon também confere os DBC sem o cache Parquet: se o cache não correspondia ao DBC, ele é refeito sozinho e a tabulação continua.',
+    'TX_NOV_TABWONDBC_221': 'TabWonDBC 2.2.1: o pacote de compressão Snappier foi atualizado para a versão 1.3.3, que corrige um alerta de segurança, e a compilação não mostra mais avisos.',
+    'TX_CONFERINDO_OS_DBC_SEM_O_CACHE': 'Conferindo os DBC sem o cache Parquet...',
+    'TX_GERANDO_O_PARQUET_DOS_DBC_USE': 'Gerando o Parquet dos DBC. Use ✖ Cancelar para interromper.',
+    'TX_MOSTRAR_SQL': 'Mostrar SQL',
+    'TX_NAO_FOI_POSSIVEL_SALVAR_O_RESULTADO': 'Não foi possível salvar o resultado.',
+    'TX_O_CACHE_PARQUET_DE_ARQUIVO_S_NAO': 'O cache Parquet de {1} arquivo(s) não correspondia ao DBC e foi refeito automaticamente: {2}.',
+    'TX_O_CACHE_PARQUET_NAO_CORRESPONDE_AO': 'O cache Parquet não corresponde ao DBC em: {1}. Feche o TabWon nos outros computadores e tabule de novo para refazê-lo.',
+    'TX_O_RESULTADO_TEM_LINHAS_E_O_EXCEL': 'O resultado tem {1} linhas e o Excel aceita até 1.048.575. Salve em CSV ou TXT.',
+    'TX_OPERACAO_CANCELADA_ARQUIVO_S': 'Operação cancelada: {1} arquivo(s) concluído(s) antes do cancelamento; nenhum arquivo parcial foi mantido.',
+    'TX_VERIFICANDO_QUAIS_DBC_JA_TEM_2': 'Verificando quais DBC já têm Parquet. Os que já têm ficam com fundo verde na lista.',
+    'TX_PARQUET': '⚡ Parquet',
+    'TX_PARQUET_2': '⚡ Parquet ({1}%)',
+    'TX_PARQUET_3': '✔ Parquet',
+    'TX_NOV_CANCELAR_CONVERSOR': 'Conversor DBF ⟺ DBC: o botão Cancelar aparece ao lado da barra de progresso durante as operações e não deixa arquivo parcial.',
+    'TX_NOV_EXPORTAR_PLANILHA': 'Salvar resultado (Análises cruzadas e Consultor SQL) e exportar para XLSX: caracteres de controle vindos dos DBF não interrompem mais a gravação, que podia deixar a planilha só com os títulos, e o arquivo só é gravado quando está completo. Nas Análises cruzadas, Salvar resultado oferece Excel, CSV ou texto com as colunas alinhadas por espaços.',
+    'TX_NOV_LEITURA_REGISTRO': 'Tabulação: quando a posição e o tamanho do CNV de um item do DEF passam do tamanho do campo (por exemplo, ano e mês guardados em campos vizinhos), o TabWon lê o trecho do registro como o TabWin, em vez de acusar que todos os registros têm códigos não classificados; se isso ainda acontecer, a mensagem mostra exemplos de valores do arquivo e de códigos do CNV.',
+    'TX_NOV_LOTE_DBCS': 'Consultas em lote, passo a passo: marque as consultas salvas; para logs e superlogs sem DBC gravado, escolha os DBC; defina se os DBC são juntados numa tabulação por consulta ou se cada DBC é uma consulta própria, com o seu log; grave em XLSX formatado com o log (um arquivo ou uma planilha para cada consulta), CSV sem o log ou TXT alinhado com o log, com os nomes 01_nome, 02_nome, 03_nome… e uma prévia dos arquivos antes de rodar. As tabulações rodam sem aparecer na tela, com um aviso centralizado para aguardar; ao terminar, o TabWon oferece abrir a pasta e volta a tela de seleção ao que era antes.',
+    'TX_NOV_INTEGRIDADE_PARQUET': 'Conversor DBF ⟺ DBC: a verificação de integridade confere, além do CRC e do tamanho do DBC, se o Parquet existe, se é do DBC atual e se tem o mesmo número de registros, e oferece Corrigir Parquet para criar ou refazer os que faltam ou não correspondem.',
+    'TX_NOV_COMPILAR_PASTA_ACIMA': 'compilar.bat: a compilação vai sempre para a pasta TabWon_compilado, um nível acima da pasta do projeto (ao lado do gerador do instalador), apagando antes o conteúdo antigo, mesmo quando é chamado por outro arquivo .bat.',
+    'TX_NOV_MENU_ATALHOS': 'Menu ⚙ reorganizado em grupos (configurações e pesquisas; DEF, CNV e DBF ⟺ DBC; lote, análises, estrutura e Consultor SQL; relatório, atalhos, novidades, sobre e ajuda), com tecla de atalho Ctrl+Shift em todos os itens e Ctrl+Shift+M para abrir o menu; a janela Atalhos de teclado fica mais larga, com o conteúdo em colunas, e a janela Baixados não deixa clicar no que está atrás dela.',
+    'TX_NOV_INI_PRIMEIRA_EXECUCAO': 'O instalador e o zip portátil não trazem mais o TabWon_configs.ini: o TabWon cria o arquivo na primeira execução, se ele não existir, e quem só atualiza mantém as próprias configurações.',
+    'TX_NOV_ABERTURA_FUNDO_ANIMADO': 'Tela de abertura com fundo claro e um brilho dourado suave que passa na diagonal, do canto de baixo à esquerda para o de cima à direita, enquanto o TabWon carrega.',
+    'TX_NOV_DESEMPENHO_PARQUET': 'Tabulação mais rápida com DBC na rede: na mesma sessão, a impressão digital de cada DBC e a conferência do Parquet são reaproveitadas enquanto a data/hora e o tamanho do DBC não mudam, sem reler o DBC a cada tabulação.',
+    'TX_NOV_LISTA_PARQUET_INI': 'Conversor DBF ⟺ DBC: a lista confia no TabWon_Parquet.ini e mostra na hora os DBC já convertidos, sem conferir arquivo por arquivo; DBC apagados saem do índice, e a correspondência entre DBC e Parquet continua conferida na hora de tabular.',
+    'TX_NOV_ANALISES_PAINEL_SQL': 'Análises cruzadas: painel do SQL aberto por padrão, mais largo e destacado, com a faixa lateral Ocultar SQL / Mostrar SQL e os botões Copiar, ⟲ Redefinir e ⤵ Aplicar no diagrama, que leva o SQL editado à mão para o desenho (com erro, avisa e mantém o SQL editado para corrigir; ao executar, só informa que o código SQL possui erro); ↶ desfazer e ↷ refazer valem para diagrama, SQL e condições.',
+    'TX_NOV_ANALISES_CONDICOES': 'Análises cruzadas: na linha de opções, depois de Limite, ficam 🔗 Uniões, ▽ Condições (destacado quando há condições aplicadas) e ⊘ Limpar filtros, só com o ícone. ▽ Condições abre a lista das condições aplicadas, legíveis, para adicionar, editar (inclusive com duplo clique), excluir ou limpar todas, no lugar da linha de filtro, e campos de número não aceitam caracteres inválidos.',
+    'TX_I_AS_SELECOES_ATIVAS_NAO_RETORNARAM': 'ℹ As seleções ativas não retornaram nenhum registro: a tabela mostra zeros.',
+    'TX_MAIS_INFORMACOES': 'Mais informações',
+    'TX_NENHUM_REGISTRO_ATENDEU_AS_SELECOES': 'Nenhum registro atendeu às seleções ativas, por isso a tabela mostra zeros.',
+    'TX_CACHE_PARQUET_OS_DBC_FORAM_LIDOS_DE': 'Cache Parquet: os DBC foram lidos de novo, sem o cache, e também não têm esses códigos. O cache está correto.',
+    'TX_CACHE_PARQUET_OS_DBC_JA_FORAM': 'Cache Parquet: os DBC já foram conferidos sem o cache nesta sessão, e o cache está correto.',
+    'TX_CACHE_PARQUET_OS_ARQUIVOS_FORAM': 'Cache Parquet: os arquivos foram lidos direto dos DBC, sem cache.',
+    'TX_SALVAR_RESULTADO': '💾 Salvar resultado ▾',
+    'TX_EXECUTA_DE_NOVO_E_GRAVA_O_RESULTADO': 'Executa de novo e grava o resultado completo. Escolha o formato:',
+    'TX_EXCEL_XLSX_CSV_SEPARADO_POR_PONTO_E': 'Excel (.xlsx), CSV separado por ponto e vírgula ou texto (.txt)',
+    'TX_COM_AS_COLUNAS_ALINHADAS_POR': 'com as colunas alinhadas por espaços.',
+    'TX_EXCEL_XLSX': '📗 Excel (.xlsx)',
+    'TX_CSV_SEPARADO_POR_PONTO_E_VIRGULA': '📑 CSV, separado por ponto e vírgula (.csv)',
+    'TX_TEXTO_COM_COLUNAS_ALINHADAS_POR': '📄 Texto com colunas alinhadas por espaços (.txt)',
+    'TX_TEXTO_COLUNAS_ALINHADAS_COM_ESPACOS': 'Texto (colunas alinhadas com espaços)',
+    'TX_INTEGRIDADE': '🔍 Integridade',
+    'TX_FILTRO_2': 'Filtro',
+    'TX_ANALISES_SALVAS_PASTA_TABELAS': 'Análises salvas (pasta + tabelas, ligações e campos). Escolha uma para abri-la.\nAs cores mostram o identificador; as privadas (Particular) têm fundo escuro\ne aparecem só para quem as criou.',
+    'TX_MOSTRAR_SQL_PARA_VER_OU_EDITAR': 'Mostrar SQL para ver ou editar',
+    'TX_OCULTAR_SQL': 'Ocultar SQL',
+    'TX_DESCARTA_A_EDICAO_A_MAO_E_VOLTA_A': 'Descarta a edição à mão e volta a gerar o SQL a partir do desenho',
+    'TX_CONDICAO_2': 'Condição:',
+    'TX_E_PRECISA_ATENDER_AS_DUAS': 'E (precisa atender às duas)',
+    'TX_OU_BASTA_ATENDER_A_UMA': 'OU (basta atender a uma)',
+    'TX_QUANTIDADE_DE_REGISTROS_QTD': 'Quantidade de registros (QTD)',
+    'TX_QTD_CONTAGEM_DOS_REGISTROS_DE_CADA': 'QTD (contagem dos registros de cada grupo)',
+    'TX_INFORME_O_VALOR': 'Informe o valor.',
+    'TX_INFORME_O_VALOR_FINAL_DO_INTERVALO': 'Informe o valor final do intervalo.',
+    'TX_INFORME_OS_VALORES_SEPARADOS_POR': 'Informe os valores, separados por ponto e vírgula.',
+    'TX_NAO_E_UM_NUMERO': '"{1}" não é um número.',
+    'TX_NAO_E_UMA_DATA_USE_DD_MM_AAAA': '"{1}" não é uma data. Use dd/mm/aaaa.',
+    'TX_NAO_E_UMA_DATA_VALIDA': '"{1}" não é uma data válida.',
+    'TX_DATAS_DD_MM_AAAA_EX_31_12_2025': 'Datas: dd/mm/aaaa (ex.: 31/12/2025).',
+    'TX_VALE_QUANDO_CONTAR_POR_CAMPOS': 'Vale quando "Contar por campos marcados" está marcado (ele será marcado).',
+    'TX_MAIUSCULAS_E_MINUSCULAS_CONTAM_NO_E': 'Maiúsculas e minúsculas contam no "é igual a"; em "contém" não.',
+    'TX_NA_LISTA_SEPARE_OS_VALORES_POR': ' Na lista, separe os valores por ponto e vírgula (;).',
+    'TX_A_CONDICAO_DE_QUANTIDADE_QTD_SO': 'A condição de quantidade (QTD) só vale com "Contar por campos marcados".',
+    'TX_E_IGUAL_A': 'é igual a',
+    'TX_E_DIFERENTE_DE': 'é diferente de',
+    'TX_E_MAIOR_QUE': 'é maior que',
+    'TX_E_MAIOR_OU_IGUAL_A': 'é maior ou igual a',
+    'TX_E_MENOR_QUE': 'é menor que',
+    'TX_E_MENOR_OU_IGUAL_A': 'é menor ou igual a',
+    'TX_ESTA_ENTRE': 'está entre',
+    'TX_CONTEM': 'contém',
+    'TX_NAO_CONTEM': 'não contém',
+    'TX_COMECA_COM': 'começa com',
+    'TX_TERMINA_COM': 'termina com',
+    'TX_ESTA_NA_LISTA_SEPARE_POR': 'está na lista (separe por ;)',
+    'TX_NAO_ESTA_NA_LISTA_SEPARE_POR': 'não está na lista (separe por ;)',
+    'TX_ESTA_VAZIO': 'está vazio',
+    'TX_NAO_ESTA_VAZIO': 'não está vazio',
+    'TX_NUMERO_2': 'número',
+    'TX_DATA_2': 'data',
+    'TX_TEXTO_3': 'texto',
+    'TX_E': 'e',
+    'TX_O_QUE_CONFERIR_SE_O_CNV_DA_SELECAO': 'O que conferir: se o CNV da seleção corresponde ao campo e à posição definidos no DEF, ou se as tabelas escolhidas têm esses códigos.',
+    'TX_ABRE_AS_CONDICOES_APLICADAS_ADICIONE': 'Abre as condições aplicadas: adicione, edite ou exclua. Cada condição usa\ntabela, campo, condição (igual, diferente, maior, entre, contém, na lista, vazio…)\ne valor, ou a quantidade de registros (QTD) quando a contagem está marcada.',
+    'TX_ADICIONAR_CONDICAO': 'Adicionar condição',
+    'TX_ADICIONAR_CONDICAO_2': 'Adicionar condição…',
+    'TX_ALTERACAO_DESFEITA': 'Alteração desfeita.',
+    'TX_ALTERACAO_REFEITA': 'Alteração refeita.',
+    'TX_APLICAR_NO_DIAGRAMA': 'Aplicar no diagrama',
+    'TX_AS_CONDICOES_VALEM_NA_ORDEM_DA_LISTA': 'As condições valem na ordem da lista: E (precisa atender às duas) e OU (basta atender a uma). As da quantidade (QTD) valem para a contagem. Duplo clique edita.',
+    'TX_CONDICAO_ADICIONADA': 'Condição adicionada.',
+    'TX_CONDICAO_ALTERADA': 'Condição alterada.',
+    'TX_CONDICAO_DA_QUANTIDADE_QTD_ESCRITA_A': 'Condição da quantidade (QTD) escrita à mão; vale no HAVING.',
+    'TX_CONDICAO_ESCRITA_EM_SQL': 'Condição escrita em SQL',
+    'TX_CONDICAO_EXCLUIDA': 'Condição excluída.',
+    'TX_CONDICOES': 'Condições',
+    'TX_CONDICOES_APLICADAS': 'Condições aplicadas',
+    'TX_CONDICOES_DA_TABELA_REMOVIDA_TAMBEM': 'Condições da tabela removida também foram retiradas: {1}',
+    'TX_CONTINUAR': 'Continuar?',
+    'TX_COPIA_O_SQL_PARA_A_AREA_DE_TRANSFERE': 'Copia o SQL para a área de transferência',
+    'TX_DBC_NAO_ENCONTRADO_PARA_O_DEF_DESTA': 'DBC não encontrado para o DEF desta consulta: {1}',
+    'TX_DESFAZ_A_ULTIMA_ALTERACAO_DO_DIAGRAM': 'Desfaz a última alteração do diagrama, do SQL ou das condições (Ctrl+Z)',
+    'TX_DESFAZER': 'Desfazer',
+    'TX_E_2': 'E',
+    'TX_EDITAR_CONDICAO': 'Editar condição',
+    'TX_ESTA_CONDICAO_FOI_ESCRITA_A_MAO_E_FI': 'Esta condição foi escrita à mão e fica como está no SQL.',
+    'TX_ESTAS_TABELAS_DO_SQL_NAO_ESTAO_NO_DI': 'Estas tabelas do SQL não estão no diagrama nem na pasta:',
+    'TX_ESTES_ARQUIVOS_JA_EXISTEM_NA_PASTA_E': 'Estes arquivos já existem na pasta e serão substituídos:',
+    'TX_FILTROS_E_CONDICOES_REMOVIDOS': 'Filtros e condições removidos.',
+    'TX_JUNTAR_COM': 'Juntar com',
+    'TX_JUNTAR_AS_CONDICOES_ANTERIORES_COM': 'Juntar às condições anteriores com:',
+    'TX_LEVA_O_SQL_EDITADO_PARA_O_DIAGRAMA_T': 'Leva o SQL editado para o diagrama: tabelas, ligações, campos marcados,\ncondições, contagem, sem repetidos e limite. O que o diagrama não\nrepresenta é avisado e fica de fora.',
+    'TX_LIMPAR_FILTROS': 'Limpar filtros',
+    'TX_LIMPAR_TODOS_OS_FILTROS_E_CONDICOES': 'Limpar todos os filtros e condições',
+    'TX_LOG_DA_TELA_ATUAL': 'Log da tela atual',
+    'TX_MARCAR_TODOS': 'Marcar todos',
+    'TX_NENHUMA_CONDICAO_APLICADA': 'Nenhuma condição aplicada.',
+    'TX_NAO_ENTENDI_A_JUNCAO_1': 'Não entendi a junção: {1}',
+    'TX_NAO_ENTENDI_A_TABELA_DO_FROM_1': 'Não entendi a tabela do FROM: {1}',
+    'TX_NUMEROS_SO_ALGARISMOS_SINAL_DE_MENOS': 'Números: só algarismos, sinal de menos e vírgula para os decimais (ex.: 10,5).',
+    'TX_O_SQL_ESTA_EDITADO_A_MAO_AS_CONDICOE': 'O SQL está editado à mão: as condições só entram nele depois de ⟲ Redefinir ou de ⤵ Aplicar no diagrama.',
+    'TX_O_SQL_PRECISA_COMECAR_COM_SELECT_E_T': 'O SQL precisa começar com SELECT e ter FROM.',
+    'TX_O_DIAGRAMA_NAO_REPRESENTA_UNION_WITH': 'O diagrama não representa UNION, WITH, INTERSECT ou EXCEPT.',
+    'TX_ONDE': 'Onde',
+    'TX_OU': 'OU',
+    'TX_PARADO_PELO_USUARIO_1_TABULACAO_OES': 'Parado pelo usuário: {1} tabulação(ões) não executada(s).',
+    'TX_PLANILHA': 'Planilha',
+    'TX_QUANTIDADE': 'Quantidade',
+    'TX_REDEFINIR': 'Redefinir',
+    'TX_REFAZ_A_ALTERACAO_DESFEITA_CTRL_Y': 'Refaz a alteração desfeita (Ctrl+Y)',
+    'TX_REFAZER': 'Refazer',
+    'TX_SQL_APLICADO_AO_DIAGRAMA_COM_PARTES': 'SQL aplicado ao diagrama, com partes de fora.',
+    'TX_SQL_APLICADO_AO_DIAGRAMA': 'SQL aplicado ao diagrama.',
+    'TX_SQL_ESCRITO_A_MAO': 'SQL escrito à mão',
+    'TX_SALVAR_CONDICAO': 'Salvar condição',
+    'TX_SO_NUMEROS_INTEIROS_VALE_QUANDO_CONT': 'Só números inteiros. Vale quando "Contar por campos marcados" está marcado (ele será marcado).',
+    'TX_TABULACAO_1_DE_2_3': 'Tabulação {1} de {2}: {3}',
+    'TX_ERRO_AO_GRAVAR_1': 'erro ao gravar: {1}',
+    'TX_GRAVADA': 'gravada',
+    'TX_LOTE': 'lote',
+    'TX_OS_DA_CONSULTA': 'os da consulta',
+    'TX_UM_ARQUIVO_POR_CONSULTA': 'um arquivo por consulta',
+    'TX_UMA_PLANILHA_POR_CONSULTA_NO_MESMO_A': 'uma planilha por consulta no mesmo arquivo',
+    'TX_1_MARCADA_S': '{1} marcada(s)',
+    'TX_1_MARCADO_S': '{1} marcado(s)',
+    'TX_1_TABULACAO_OES_EM_2_UMA_PLANILHA_PA': '{1} tabulação(ões) em {2}, uma planilha para cada.',
+    'TX_1_TABULACAO_OES_2': '{1} tabulação(ões): {2}',
+    'TX_1_TABULACAO_OES_GRAVADA_S_EM_2': '✓ {1} tabulação(ões) gravada(s) em {2}',
+    'TX_INDICE': 'Índice',
+    'TX_SQL_EDITADO_A_MAO_O_DESENHO_NAO_O_AL': 'SQL editado à mão: o desenho não o altera mais. Use ⤵ Aplicar no diagrama para levar a edição ao desenho ou ⟲ Redefinir para descartá-la.',
+    'TX_CONSULTA_SQL': '(consulta SQL)',
+    'TX_SEM_DBC': '(sem DBC)',
+    'TX_1_DBC': '({1} DBC)',
+    'TX_1_COM_FALHA': '{1} com falha',
+    'TX_1_PARA_CORRIGIR': '{1} para corrigir',
+    'TX_PARQUET_1_CONFERE_M': 'Parquet: ✓ {1} confere(m)',
+    'TX_DBC_1_INTEGRO_S': 'DBC: ✓ {1} íntegro(s)',
+    'TX_ARQUIVO_OU_PLANILHA': 'Arquivo ou planilha',
+    'TX_CSV_SEM_O_LOG': 'CSV, sem o log',
+    'TX_CADA_DBC_E_UMA_CONSULTA_UMA_TABULACA': 'Cada DBC é uma consulta: uma tabulação por DBC, cada uma com o seu log',
+    'TX_COMO_TABULAR': 'Como tabular',
+    'TX_CORRIGINDO_O_PARQUET': 'Corrigindo o Parquet',
+    'TX_CRIA_O_PARQUET_QUE_FALTA_OU_REFAZ_O': 'Cria o Parquet que falta ou refaz o que não corresponde ao DBC;\nao terminar, confere de novo os mesmos DBC. Os DBC não são alterados.',
+    'TX_DBC_CRC': 'DBC (CRC)',
+    'TX_DBC_COM_FALHA_DEVEM_SER_BAIXADOS_OU': 'DBC com falha devem ser baixados ou convertidos novamente.',
+    'TX_DESCOMPACTA_OS_DBC_SELECIONADOS_SEM_2': 'Descompacta os DBC selecionados sem gravar nada e confere o CRC\ne o tamanho; confere também se o Parquet existe e corresponde\nao DBC, com a opção de corrigir o Parquet',
+    'TX_ESCOLHA_OS_DBC': 'Escolha os DBC',
+    'TX_FORMATO_DOS_ARQUIVOS': 'Formato dos arquivos',
+    'TX_JUNTAR_OS_DBC_UMA_TABULACAO_POR_CONS': 'Juntar os DBC: uma tabulação por consulta, somando os valores de todos',
+    'TX_LISTA_DO_DEF_1': 'Lista do DEF {1}.',
+    'TX_LOGS_SUPERLOGS_E_CONSULTAS_SQL_SALVA': 'Logs, superlogs e consultas SQL salvas. Ao lado do nome, quantos DBC cada log tem gravados.',
+    'TX_MARQUE_AS_CONSULTAS': 'Marque as consultas',
+    'TX_MARQUE_OS_DBC_NO_PASSO_2': 'Marque os DBC no passo 2.',
+    'TX_MARQUE_UM_LOG_OU_SUPERLOG_PARA_ESCOL': 'Marque um log ou superlog para escolher os DBC.',
+    'TX_NOME_2': 'Nome:',
+    'TX_O_PARQUET_E_O_CACHE_USADO_NA_TABULAC': 'O Parquet é o cache usado na tabulação; corrigir não altera os DBC.',
+    'TX_ONDE_SALVAR_E_COM_QUE_NOME': 'Onde salvar e com que nome',
+    'TX_OS_DBC_MARCADOS_SUBSTITUEM_OS_GRAVAD': 'Os DBC marcados substituem os gravados nas consultas.',
+    'TX_OS_ARQUIVOS_SAEM_COMO_01_NOME_02_NOM_2': 'Os arquivos saem como 01_nome, 02_nome, 03_nome…\nCom uma planilha para cada consulta, sai um só arquivo: nome.xlsx',
+    'TX_TXT_COM_AS_COLUNAS_ALINHADAS_COM_O_L': 'TXT com as colunas alinhadas, com o log',
+    'TX_TODAS_AS_CONSULTAS_MARCADAS_JA_TEM_D': 'Todas as consultas marcadas já têm DBC gravados; serão usados os delas.',
+    'TX_USAR_ESTES_DBC_TAMBEM_NAS_CONSULTAS': 'Usar estes DBC também nas consultas que já têm DBC gravados',
+    'TX_VAI_GERAR_1_ARQUIVO_S': 'Vai gerar {1} arquivo(s):',
+    'TX_VAI_GERAR_1_COM_2_PLANILHA_S_E_O_IND': 'Vai gerar {1}, com {2} planilha(s) e o Índice:',
+    'TX_XLSX_FORMATADO_COM_O_LOG': 'XLSX formatado, com o log',
+    'TX_UM_ARQUIVO_PARA_CADA_CONSULTA': 'um arquivo para cada consulta',
+    'TX_UMA_PLANILHA_PARA_CADA_CONSULTA_NUM': 'uma planilha para cada consulta, num só arquivo',
+    'TX_RODAR_1_TABULACAO_OES': 'Rodar {1} tabulação(ões)',
+    'TX_CONFERE': 'Confere',
+    'TX_DE_OUTRA_VERSAO_DO_DBC': 'De outra versão do DBC',
+    'TX_ILEGIVEL': 'Ilegível',
+    'TX_NAO_EXISTE': 'Não existe',
+    'TX_1_REGISTROS_DBC_2': '{1} registros (DBC: {2})',
+    'TX_CORRIGIR_PARQUET_1': 'Corrigir Parquet ({1})',
+    'TX_1_COM_PROBLEMA': '{1} com problema:',
+    'TX_PARQUET_4': 'Parquet',
+    'TX_ABRIR_A_PASTA': 'Abrir a pasta',
+    'TX_ABRIR_O_MENU': 'Abrir o menu',
+    'TX_MENU': 'Menu ⚙',
+    'TX_CTRL_SHIFT_G_OU_CTRL': 'Ctrl+Shift+G ou Ctrl+,',
+    'TX_CTRL_SHIFT_K_OU_F1': 'Ctrl+Shift+K ou F1',
+    'TX_AGUARDE_AO_TERMINAR_O_TABWON_AVISA_E': 'Aguarde: ao terminar, o TabWon avisa e oferece abrir a pasta dos arquivos.',
+    'TX_GRAVANDO_E_VOLTANDO_A_TELA_AO_QUE_ER': 'Gravando e voltando a tela ao que era antes…',
+    'TX_HA_1_CONDICAO_OES_APLICADA_S_CLIQUE': 'Há {1} condição(ões) aplicada(s). Clique para ver, editar ou excluir.',
+    'TX_LIMPAR_FILTROS_REMOVE_TODAS_AS_CONDI': 'Limpar filtros: remove todas as condições, as dos campos e as da\nquantidade (QTD)',
+    'TX_LISTA_AS_UNIOES_LIGACOES_ENTRE_AS_TA': 'Lista as uniões (ligações) entre as tabelas: muda o tipo de junção ou exclui',
+    'TX_O_DIAGRAMA_TENTOU_SER_ATUALIZADO_MAS': 'O diagrama tentou ser atualizado, mas a estrutura do SQL editado não tem representação nele ou contém erros.',
+    'TX_PROCESSANDO_AS_CONSULTAS_EM_LOTE_AGU': 'Processando as consultas em lote. Aguarde…',
+    'TX_UNIOES': 'Uniões',
+    'TX_UNIOES_ENTRE_AS_TABELAS': 'Uniões entre as tabelas',
+    'TX_SEU_CODIGO_SQL_POSSUI_ERRO': 'Seu código SQL possui erro!',
 }
 
 
@@ -2504,7 +3034,8 @@ ICONES_ORDEM = ["soma", "subtracao", "multiplicacao", "divisao", "porcentagem", 
                 "autoajustar", "processando", "recentes", "importar", "cancelar", "proximo",
                 "g_barras_verticais", "g_barras_horizontais", "g_pizza", "g_area", "g_scatter", "g_barras_empilhadas",
                 "g_barras_100", "g_linhas", "g_series_multi", "g_histograma", "g_pareto", "g_heatmap", "g_circular_bar",
-                "g_velocimetro", "g_linear_gauge", "g_boxplot", "g_dispersao", "g_piramide", "g_rosca", "g_treemap"]
+                "g_velocimetro", "g_linear_gauge", "g_boxplot", "g_dispersao", "g_piramide", "g_rosca", "g_treemap",
+                "estrutura", "analises", "ligacoes", "redefinir", "aplicar_diagrama", "condicoes", "limpar_filtros"]
 ICONES_ALERTAS = ["info", "warning", "error", "question"]
 ICONES_COLUNAS = 8
 _MODELOS_ICONES_PADRAO = ["Linear", "Linear Grafite", "Linear Colorido", "Fino", "Fino Preto", "Grosso",
@@ -2524,11 +3055,14 @@ _EMOJI_ICONE = {"✓": "ok", "✔": "ok", "✎": "editar", "✏": "editar", "�
                 "◐": "automatico", "🧹": "limpar", "⌂": "inicio", "🔒": "cadeado", "📜": "novidades",
                 "⌨": "teclado", "📖": "ajuda", "ℹ": "info", "💡": "dica", "🔢": "numeros", "🧮": "sql",
                 "↪": "virar", "⟺": "conversor", "⟳": "atualizar", "➜": "mover", "🖼": "imagem", "↔": "autoajustar",
-                "⏳": "processando", "🕘": "recentes", "📥": "importar", "⮐": "nova_consulta"}
+                "⏳": "processando", "🕘": "recentes", "📥": "importar", "⮐": "nova_consulta",
+                "🔗": "ligacoes", "🧾": "estrutura", "📗": "xlsx", "📑": "csv", "🔀": "analises", "👥": "usuario", "⚡": "gerar", "🏠": "inicio",
+                "↶": "desfazer", "↷": "refazer", "⟲": "redefinir", "⤵": "aplicar_diagrama", "▽": "condicoes",
+                "⊘": "limpar_filtros"}
 _RE_IC_PREFIXO = re.compile(r"^(\S+)(\s+)(\S.*)$", re.S)
 _RE_IC_SUFIXO = re.compile(r"^(.*\S)\s+(\S+)$", re.S)
 _SUFIXO_ICONE = {"▶": "proximo", "→": "proximo", "➜": "proximo", "▼": "descer", "▲": "subir", "◀": "anterior"}
-_SOZINHO_ICONE = {"▶": "proximo", "◀": "anterior", "▲": "subir", "▼": "descer", "…": "pasta_aberta",
+_SOZINHO_ICONE = {"⊘": "limpar_filtros", "↶": "desfazer", "↷": "refazer", "▶": "proximo", "◀": "anterior", "▲": "subir", "▼": "descer", "…": "pasta_aberta",
                   "...": "pasta_aberta", "✖": "fechar", "✕": "fechar", "×": "fechar", "+": "adicionar", "−": "subtracao"}
 _TEXTO_ICONE = {"fechar": "fechar", "cancelar": "cancelar", "ok": "ok", "sim": "ok", "não": "cancelar",
                 "aplicar": "ok", "aplicar e salvar": "salvar", "salvar": "salvar", "padrão": "desfazer",
@@ -2536,7 +3070,7 @@ _TEXTO_ICONE = {"fechar": "fechar", "cancelar": "cancelar", "ok": "ok", "sim": "
                 "renomear": "editar", "editar": "editar", "abrir": "pasta_aberta", "abrir arquivo": "arquivo",
                 "abrir pasta": "pasta_aberta", "abrir diretório": "pasta_aberta", "marcar todas": "marcar",
                 "marcar todos": "marcar", "marcar": "marcar", "desmarcar": "desmarcar", "desmarcar todas": "desmarcar",
-                "desmarcar todos": "desmarcar", "usar": "ok", "não usar": "cancelar", "voltar": "anterior",
+                "desmarcar todos": "desmarcar", "usar": "ok", "não usar": "cancelar", "não salvar": "cancelar", "voltar": "anterior",
                 "anterior": "anterior", "próximo": "proximo", "próxima": "proximo", "avançar": "proximo",
                 "continuar": "proximo", "limpar": "limpar", "copiar": "copiar", "exportar": "exportar",
                 "executar": "executar", "executar tabulação": "executar", "encerrar": "cancelar",
@@ -2860,7 +3394,7 @@ def _cget_ic(self, key):
     if key == "text":
         try:
             ex = self.__dict__.get("_ic_exib")
-            if ex is not None and str(v) == ex:
+            if ex is not None and str(v) == ex and str(v) != "":
                 o = self.__dict__.get("_textos_orig", {}).get("text")
                 return o if o is not None else self.__dict__.get("_ic_txt_orig", v)
         except Exception: pass
@@ -2948,7 +3482,7 @@ def _gravar_recentes(lista):
     try:
         os.makedirs(PASTA_USUARIOS, exist_ok=True)
         with open(_arquivo_recentes(), "w", encoding="utf-8") as f:
-            json.dump(lista[:10], f, ensure_ascii=False, indent=1)
+            json.dump(lista[:_ORG.get("recentes", 100)], f, ensure_ascii=False, indent=1)
     except Exception as ex:
         _log(f"Recentes: {ex}")
 
@@ -3249,7 +3783,187 @@ def _anexar_consultas(texto):
         with open(LOG_FILE, "a", encoding="utf-8") as f: f.write(texto)
 
 
+IDENT_PARTICULAR = "Particular"
+COR_PARTICULAR = ("#1E1E1E", "#FFD54F")
+
+
+def _cor_entrada_consulta(entrada):
+    if entrada.get("privado"): return COR_PARTICULAR
+    ident = _separar_nome_consulta(entrada.get("nome", ""))[0]
+    idents = list(_ORG["identificadores"])
+    if not ident or ident not in idents: return None
+    return PALETA_PASTEL[idents.index(ident) % len(PALETA_PASTEL)]
+
+
+def _colorir_lista_consultas(lb, entradas):
+    try:
+        fundo = lb.cget("background"); txt = lb.cget("foreground")
+        sel = lb.cget("selectbackground"); sel_txt = lb.cget("selectforeground")
+    except Exception: return
+    for k, e in enumerate(entradas):
+        if k >= lb.size(): break
+        cor = _cor_entrada_consulta(e)
+        try:
+            if isinstance(cor, tuple):
+                lb.itemconfig(k, background=cor[0], foreground=cor[1], selectbackground=cor[1], selectforeground=cor[0])
+            else:
+                lb.itemconfig(k, background=((cor if _TEMA["identidade"] else _traduzir_cor("f", cor)) if cor else fundo),
+                              foreground=txt, selectbackground=sel, selectforeground=sel_txt)
+        except Exception: pass
+_CHAVES_META_CONSULTA = ("criador", "privado")
+
+
+def _mesmo_usuario(a, b):
+    return bool(a) and bool(b) and str(a).strip().lower() == str(b).strip().lower()
+
+
+def _meta_consulta(bloco):
+    meta = {"nome": "", "criador": "", "privado": ""}
+    for i, l in enumerate(str(bloco or "").replace("\r\n", "\n").split("\n")):
+        s = l.strip()
+        if i == 0:
+            m = re.match(r"identificacao:\s*(.*)$", s)
+            if not m: return meta
+            meta["nome"] = m.group(1).strip(); continue
+        m = re.match(r"(criador|privado):\s*(.*)$", s, re.I)
+        if not m: break
+        meta[m.group(1).lower()] = m.group(2).strip()
+    return meta
+
+
+def _corpo_consulta(bloco):
+    linhas = str(bloco or "").replace("\r\n", "\n").split("\n")
+    i = 1 if linhas and linhas[0].strip().startswith("identificacao:") else 0
+    while i < len(linhas) and re.match(r"\s*(criador|privado):", linhas[i], re.I): i += 1
+    return "\n".join(linhas[i:])
+
+
+def _cabecalho_consulta(nome, privado=False, criador=None, dono=None):
+    criador = criador or _usuario_atual()
+    cab = f"identificacao: {nome}\ncriador: {criador}\n"
+    if privado: cab += f"privado: {dono or _usuario_atual()}\n"
+    return cab
+
+
+def _remontar_consulta(bloco, nome=None, privado=None, dono=None, criador=None):
+    meta = _meta_consulta(bloco)
+    nome = meta["nome"] if nome is None else nome
+    criador = criador if criador is not None else meta["criador"]
+    if privado is None:
+        dono = meta["privado"] if dono is None else dono
+        privado = bool(meta["privado"])
+    cab = f"identificacao: {nome}\n"
+    if criador: cab += f"criador: {criador}\n"
+    if privado: cab += f"privado: {dono or meta['privado'] or _usuario_atual()}\n"
+    return cab + _corpo_consulta(bloco).lstrip("\n")
+
+
+def _consulta_visivel(bloco, usuario=None):
+    dono = _meta_consulta(bloco)["privado"]
+    return not dono or _mesmo_usuario(dono, usuario or _usuario_atual())
+
+
+def _nome_privado(nome):
+    return _montar_nome_consulta(IDENT_PARTICULAR, _separar_nome_consulta(nome)[1])
+
+
+def _gravar_blocos_consultas(blocos):
+    with _TravaConsultas(LOG_FILE):
+        _backup_consultas(forcar=True)
+        tmp = LOG_FILE + ".tmp_tabwon"
+        with open(tmp, "w", encoding="utf-8") as f:
+            for b in blocos:
+                if b.strip(): f.write(b.strip() + "\n------\n")
+        os.replace(tmp, LOG_FILE)
+
+
+def _usuarios_conhecidos(incluir_eu=False):
+    res = []
+    try: arqs = sorted(f for f in os.listdir(PASTA_USUARIOS) if f.lower().endswith(".ini"))
+    except Exception: arqs = []
+    for a in arqs:
+        us = os.path.splitext(a)[0]
+        if not incluir_eu and _mesmo_usuario(us, _usuario_atual()): continue
+        nome = ""
+        try:
+            with open(os.path.join(PASTA_USUARIOS, a), "r", encoding="utf-8-sig") as f: texto = f.read()
+            sec = ""
+            for linha in texto.splitlines():
+                s = linha.strip()
+                if s.startswith("[") and "]" in s: sec = s[1:s.index("]")].strip().lower(); continue
+                if sec == "usuario" and "=" in s and s.split("=", 1)[0].strip().lower() == "nome":
+                    nome = _limpar_nome_usuario(s.split("=", 1)[1]); break
+        except Exception: pass
+        res.append((us, nome))
+    return res
+
+
+def _rotulo_usuario(us, nome=""):
+    return f"{nome} ({us})" if nome and _normalizar_texto(nome) != _normalizar_texto(us) else us
+
+
+def _contar_itens_privados_usuario(usuario=None):
+    usuario = usuario or _usuario_atual()
+    n = 0
+    try: n += sum(1 for b in _ler_blocos_consultas() if _mesmo_usuario(_meta_consulta(b)["privado"], usuario))
+    except Exception: pass
+    try: n += sum(1 for a in _ler_analises() if _mesmo_usuario(a.get("privado"), usuario))
+    except Exception: pass
+    return n
+
+
+def _excluir_itens_privados_usuario(usuario=None):
+    usuario = usuario or _usuario_atual()
+    n = 0
+    if os.path.exists(LOG_FILE):
+        with _TravaConsultas(LOG_FILE):
+            blocos = _ler_blocos_consultas()
+            ficam = [b for b in blocos if not _mesmo_usuario(_meta_consulta(b)["privado"], usuario)]
+            n = len(blocos) - len(ficam)
+            if n:
+                _backup_consultas(forcar=True)
+                tmp = LOG_FILE + ".tmp_tabwon"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    for b in ficam: f.write(b.strip() + "\n------\n")
+                os.replace(tmp, LOG_FILE)
+    try:
+        itens = _ler_analises()
+        ficam = [a for a in itens if not _mesmo_usuario(a.get("privado"), usuario)]
+        if len(ficam) != len(itens):
+            n += len(itens) - len(ficam); _gravar_analises(ficam)
+    except Exception: pass
+    return n
+
+
 HISTORICO_VERSOES = [
+    ("1.00.5", "08/12/2026", [
+        'Busca nos resultados (Ctrl+F): a célula encontrada fica destacada e visível na hora, também ao rolar a tabela, e a busca só abre na tela de resultados; com Destacar linhas, a linha encontrada já aparece com a cor do destaque.',
+        'Na tabela de resultados, o duplo clique não abre mais uma célula editável, e Ctrl+Shift+C (ou o botão direito) copia a seleção com os títulos das colunas.',
+        '"Limpar seleções" com superlog carregado funciona em duas etapas: o 1º clique volta ao log original e mantém as seleções; o 2º limpa tudo.',
+        'O cache Parquet dos DBC fica na pasta visível TabWon_parquet, ao lado do executável (o cache antigo é migrado sozinho), com o índice TabWon_Parquet.ini: nome e data/hora de cada DBC, data/hora da conversão e o Parquet correspondente. No Conversor DBF ⟺ DBC, a lista usa esse índice para mostrar na hora, com fundo verde, os DBC que já têm Parquet, e o botão "Parquet", na linha de Renomear, Excluir e Integridade, mostra o percentual e gera só os que faltam, de todos ou dos selecionados. A conferência completa de que o Parquet veio do mesmo DBC é feita na hora de tabular; se não for o mesmo, o DBC é convertido de novo antes.',
+        'Últimas pesquisas: o TabWon guarda as 100 últimas tabulações de cada usuário (quantidade ajustável nas Configurações avançadas), com filtro por data, DEF ou consulta.',
+        'Novo item de menu "Ver estrutura DBF", com ícone próprio: mostra nome, tipo, tamanho e decimais dos campos de um DBF ou DBC e exporta o CREATE TABLE em SQL padrão ou no formato de vários bancos de dados.',
+        'Novo item de menu "Análises cruzadas", com ícone próprio, numa tela própria com o botão 🏠 para voltar ao TabWon: como no Access, liga campos de vários DBF arrastando um até o outro, gera o SQL, mostra o resultado e o salva em Excel, CSV ou texto com colunas alinhadas. O filtro é montado em "➕ Condição": tabela, campo, condição (igual, diferente, maior, menor, entre, contém, começa com, na lista, vazio…), valor e E/OU, inclusive pela quantidade (QTD) na contagem. O SQL fica num painel à direita, aberto e fechado pela faixa lateral, com o botão para copiá-lo; as análises podem ser salvas e reabertas, a lista Análises salvas tem as cores dos identificadores, e o botão Ligações tem ícone próprio.',
+        'Consultas e análises salvas podem ser privadas (identificador Particular, visíveis só para quem criou e com fundo escuro nas listas), publicadas depois ou compartilhadas como cópia com outro usuário; o botão Renomear virou Editar.',
+        'Configurações avançadas: nova aba "Itens dos usuários" para publicar, tornar privado, renomear ou excluir itens de qualquer usuário, e novas opções para os itens de menu, os itens privados, as pastas da rede e as últimas pesquisas.',
+        '"Excluir minhas configurações" apaga também as últimas pesquisas e os itens privados do usuário; itens públicos e compartilhados são mantidos.',
+        'O compilar.bat também compila o TabWonDBC, a partir de uma cópia e sem alterar a pasta original, e põe só o TabWonDBC.exe em TabWon_configs (o código não vai para o TabWon_compilado), pronto para o gerar_instalador.bat.',
+        'Quando as seleções não deixam nenhum registro, a tabela aparece com zeros, como no TabWin, com o aviso "As seleções ativas não retornaram nenhum registro" e o link "Mais informações", que mostra o [Debug de Filtros] com o que conferir (o mesmo texto vai para o log). Uma vez por sessão, o TabWon também confere os DBC sem o cache Parquet: se o cache não correspondia ao DBC, ele é refeito sozinho e a tabulação continua.',
+        'TabWonDBC 2.2.1: o pacote de compressão Snappier foi atualizado para a versão 1.3.3, que corrige um alerta de segurança, e a compilação não mostra mais avisos.',
+        'Conversor DBF ⟺ DBC: o botão Cancelar aparece ao lado da barra de progresso durante as operações e não deixa arquivo parcial.',
+        'Salvar resultado (Análises cruzadas e Consultor SQL) e exportar para XLSX: caracteres de controle vindos dos DBF não interrompem mais a gravação, que podia deixar a planilha só com os títulos, e o arquivo só é gravado quando está completo. Nas Análises cruzadas, Salvar resultado oferece Excel, CSV ou texto com as colunas alinhadas por espaços.',
+        'Tabulação: quando a posição e o tamanho do CNV de um item do DEF passam do tamanho do campo (por exemplo, ano e mês guardados em campos vizinhos), o TabWon lê o trecho do registro como o TabWin, em vez de acusar que todos os registros têm códigos não classificados; se isso ainda acontecer, a mensagem mostra exemplos de valores do arquivo e de códigos do CNV.',
+        'Consultas em lote, passo a passo: marque as consultas salvas; para logs e superlogs sem DBC gravado, escolha os DBC; defina se os DBC são juntados numa tabulação por consulta ou se cada DBC é uma consulta própria, com o seu log; grave em XLSX formatado com o log (um arquivo ou uma planilha para cada consulta), CSV sem o log ou TXT alinhado com o log, com os nomes 01_nome, 02_nome, 03_nome… e uma prévia dos arquivos antes de rodar. As tabulações rodam sem aparecer na tela, com um aviso centralizado para aguardar; ao terminar, o TabWon oferece abrir a pasta e volta a tela de seleção ao que era antes.',
+        'Conversor DBF ⟺ DBC: a verificação de integridade confere, além do CRC e do tamanho do DBC, se o Parquet existe, se é do DBC atual e se tem o mesmo número de registros, e oferece Corrigir Parquet para criar ou refazer os que faltam ou não correspondem.',
+        'compilar.bat: a compilação vai sempre para a pasta TabWon_compilado, um nível acima da pasta do projeto (ao lado do gerador do instalador), apagando antes o conteúdo antigo, mesmo quando é chamado por outro arquivo .bat.',
+        'Menu ⚙ reorganizado em grupos (configurações e pesquisas; DEF, CNV e DBF ⟺ DBC; lote, análises, estrutura e Consultor SQL; relatório, atalhos, novidades, sobre e ajuda), com tecla de atalho Ctrl+Shift em todos os itens e Ctrl+Shift+M para abrir o menu; a janela Atalhos de teclado fica mais larga, com o conteúdo em colunas, e a janela Baixados não deixa clicar no que está atrás dela.',
+        'O instalador e o zip portátil não trazem mais o TabWon_configs.ini: o TabWon cria o arquivo na primeira execução, se ele não existir, e quem só atualiza mantém as próprias configurações.',
+        'Tela de abertura com fundo claro e um brilho dourado suave que passa na diagonal, do canto de baixo à esquerda para o de cima à direita, enquanto o TabWon carrega.',
+        'Tabulação mais rápida com DBC na rede: na mesma sessão, a impressão digital de cada DBC e a conferência do Parquet são reaproveitadas enquanto a data/hora e o tamanho do DBC não mudam, sem reler o DBC a cada tabulação.',
+        'Conversor DBF ⟺ DBC: a lista confia no TabWon_Parquet.ini e mostra na hora os DBC já convertidos, sem conferir arquivo por arquivo; DBC apagados saem do índice, e a correspondência entre DBC e Parquet continua conferida na hora de tabular.',
+        'Análises cruzadas: painel do SQL aberto por padrão, mais largo e destacado, com a faixa lateral Ocultar SQL / Mostrar SQL e os botões Copiar, ⟲ Redefinir e ⤵ Aplicar no diagrama, que leva o SQL editado à mão para o desenho (com erro, avisa e mantém o SQL editado para corrigir; ao executar, só informa que o código SQL possui erro); ↶ desfazer e ↷ refazer valem para diagrama, SQL e condições.',
+        'Análises cruzadas: na linha de opções, depois de Limite, ficam 🔗 Uniões, ▽ Condições (destacado quando há condições aplicadas) e ⊘ Limpar filtros, só com o ícone. ▽ Condições abre a lista das condições aplicadas, legíveis, para adicionar, editar (inclusive com duplo clique), excluir ou limpar todas, no lugar da linha de filtro, e campos de número não aceitam caracteres inválidos.',
+    ]),
     ("1.00.4", "02/12/2026", [
         'Colunas de incremento zeradas aparecem como no TabWin: o "Ignorar zerados" das colunas vale só para as categorias da variável de coluna.',
         'Conversor DBF ⟺ DBC: ao gerar o DBC, o TabWon já cria o cache Parquet, e a extensão segue as maiúsculas e minúsculas do arquivo original (dbf → dbc, DBF → DBC).',
@@ -3278,7 +3992,8 @@ HISTORICO_VERSOES = [
         'CNVs: linhas com o mesmo número de categoria ficam numa só categoria, com a descrição da última linha, e as faixas de códigos também valem para códigos com espaços no fim, como no TabWin.',
         'Editor de CNV: a lista de CNVs do DEF mostra primeiro o nome no DEF e depois o arquivo; a coluna Comentário saiu da edição das linhas.',
         'No resultado, a primeira coluna também pode ser ordenada, clicando no título.',
-        'Editor de CNV: os botões de ordenação alternam entre crescente e decrescente, e o novo botão Texto ordena pela descrição ignorando os números do início.',    ]),
+        'Editor de CNV: os botões de ordenação alternam entre crescente e decrescente, e o novo botão Texto ordena pela descrição ignorando os números do início.',
+    ]),
     ("1.00.1", "21/11/2026", [
         'Pasta do TabWin: na primeira abertura, se não houver DEFs na pasta do TabWon, o programa pede a pasta do TabWin, que pode ser da rede.',
         'DEFs, consultas salvas, últimas pesquisas e preferências dos usuários ficam na pasta do TabWin, compartilhados por todos que a usam. A pasta pode ser trocada em Configurações avançadas.',
@@ -3305,9 +4020,20 @@ ATALHOS_TECLADO = [
                    ("Ctrl+M", "Funções (ƒ)"), ("Ctrl+F", "Buscar na tabela"), ("F3", "Buscar o próximo"),
                    ("Ctrl+Z / Ctrl+Y", "Desfazer / refazer"), ("Ctrl + / Ctrl − / Ctrl+0", "Aumentar, diminuir ou "
                                                                                           "restaurar a letra da tabela"),
-                   ("Ctrl+C", "Copiar o trecho selecionado da tabela"), ("Ctrl+A", "Selecionar a tabela inteira")]),
-    ("Geral", [("F1", "Esta lista de atalhos"), ("Ctrl+,", "Configurações"), ("Ctrl+Shift+L", "Rodar consultas em lote"),
-               ("Shift + clique na ⚙", "Configurações avançadas"), ("Esc", "Fechar a janela aberta")]),
+                   ("Ctrl+C", "Copiar o trecho selecionado da tabela"),
+                   ("Ctrl+Shift+C", "Copiar o trecho selecionado com os títulos das colunas"),
+                   ("Ctrl+A", "Selecionar a tabela inteira")]),
+    ("Análises cruzadas", [("F5", "Executar o SQL"), ("Arrastar um campo até outro", "Ligar as tabelas"),
+                           ("Botão direito na ligação", "Mudar o tipo de junção ou excluir")]),
+    ("Estrutura DBF", [("Ctrl+O", "Abrir DBF ou DBC")]),
+    ("Menu ⚙", [("Ctrl+Shift+M", "Abrir o menu"), ("Ctrl+Shift+G ou Ctrl+,", "Configurações"),
+                ("Ctrl+Shift+U", "Últimas pesquisas"), ("Ctrl+Shift+D", "Editar / Criar DEF"),
+                ("Ctrl+Shift+V", "Editar / Criar CNV"), ("Ctrl+Shift+B", "DBF ⟺ DBC"),
+                ("Ctrl+Shift+L", "Consultas em lote"), ("Ctrl+Shift+A", "Análises cruzadas"),
+                ("Ctrl+Shift+T", "Ver estrutura DBF"), ("Ctrl+Shift+Q", "Consultor SQL"),
+                ("Ctrl+Shift+R", "Relatório de problema"), ("Ctrl+Shift+K ou F1", "Atalhos de teclado"),
+                ("Ctrl+Shift+N", "Novidades da versão"), ("Ctrl+Shift+I", "Sobre"), ("Ctrl+Shift+H", "Ajuda")]),
+    ("Geral", [("Shift + clique na ⚙", "Configurações avançadas"), ("Esc", "Fechar a janela aberta")]),
 ]
 
 
@@ -3362,7 +4088,7 @@ def _caminho_pasta_tabwin(valor):
 
 
 def _definir_pasta_tabwin(valor):
-    global PASTA_TABWIN, PASTA_DADOS, LOG_FILE, PASTA_USUARIOS, PASTA_BACKUP_CONSULTAS, SQL_LOG_FILE
+    global PASTA_TABWIN, PASTA_DADOS, LOG_FILE, PASTA_USUARIOS, PASTA_BACKUP_CONSULTAS, SQL_LOG_FILE, ANALISES_FILE
     PASTA_TABWIN = _caminho_pasta_tabwin(valor)
     PASTA_DADOS = (PASTA_CONFIGS if os.path.normcase(PASTA_TABWIN) == os.path.normcase(PASTA_SCRIPT)
                    else os.path.join(PASTA_TABWIN, "TabWon_configs"))
@@ -3370,6 +4096,7 @@ def _definir_pasta_tabwin(valor):
     PASTA_USUARIOS = os.path.join(PASTA_DADOS, ".usuarios")
     PASTA_BACKUP_CONSULTAS = os.path.join(PASTA_DADOS, ".backups_consultas")
     SQL_LOG_FILE = os.path.join(PASTA_DADOS, "TabWon_logs_sql.log")
+    ANALISES_FILE = os.path.join(PASTA_DADOS, "TabWon_analises.json")
     try: os.makedirs(PASTA_DADOS, exist_ok=True)
     except Exception: pass
     _log(f"Pasta do TabWin: {PASTA_TABWIN}")
@@ -3409,8 +4136,9 @@ def _separador_valido(v):
 
 
 def _ler_config_ini():
-    cfg = {"menu": {"editores": True, "consultorsql": True, "conversor": True},
-           "consultas": {"renomear": True, "excluir": True},
+    cfg = {"menu": {"editores": True, "consultorsql": True, "conversor": True, "estruturadbf": True, "analises": True},
+           "consultas": {"renomear": True, "excluir": True, "privado": True, "recentes": 100},
+           "analises": {"rede": False},
            "cores": {"paletas": list(_PALETAS_PADRAO), "corpadrao": PALETA_PADRAO, "modopadrao": "claro"},
            "organizacao": {"identificadores": []},
            "idioma": {"idiomas": list(_IDIOMAS_PADRAO), "idiomapadrao": IDIOMA_PADRAO},
@@ -3420,8 +4148,12 @@ def _ler_config_ini():
     if not os.path.exists(CONFIG_INI):
         try:
             os.makedirs(PASTA_CONFIGS, exist_ok=True)
-            with open(CONFIG_INI, "w", encoding="utf-8", newline="\r\n") as f: f.write(_INI_PADRAO)
-        except Exception: pass
+            tmp_ini = f"{CONFIG_INI}.{os.getpid()}.tmp_tabwon"
+            with open(tmp_ini, "w", encoding="utf-8", newline="\r\n") as f: f.write(_INI_PADRAO)
+            if not os.path.exists(CONFIG_INI): os.replace(tmp_ini, CONFIG_INI)
+            else: os.remove(tmp_ini)
+            _log("TabWon_configs.ini criado com as configurações iniciais.")
+        except Exception as ex: _log(f"Não foi possível criar o TabWon_configs.ini: {ex}")
     import configparser
     cp = configparser.ConfigParser(inline_comment_prefixes=("#",), strict=False, interpolation=None)
     try: cp.read(CONFIG_INI, encoding="utf-8-sig")
@@ -3446,6 +4178,27 @@ def _ler_config_ini():
         except Exception: pass
     cfg["consultas"]["renomear"] = bol("consultas", "renomear", True)
     cfg["consultas"]["excluir"] = bol("consultas", "excluir", True)
+    cfg["menu"]["estruturadbf"] = bol("menu", "estruturadbf", True)
+    cfg["menu"]["analises"] = bol("menu", "analises", True)
+    cfg["consultas"]["privado"] = bol("consultas", "privado", True)
+    try: cfg["consultas"]["recentes"] = max(1, min(1000, int(float(cp.get("consultas", "recentes", fallback="100").strip() or 100))))
+    except Exception: cfg["consultas"]["recentes"] = 100
+    cfg["analises"]["rede"] = bol("analises", "pastasrede", False)
+    novas_ini = [("menu", "estruturadbf", "1", "1|0 exibe ou oculta no menu o item Ver estrutura DBF"),
+                 ("menu", "analises", "1", "1|0 exibe ou oculta no menu as Análises cruzadas"),
+                 ("consultas", "privado", "1", "1|0 permite salvar como privado (identificador Particular, visível só para quem criou)"),
+                 ("consultas", "recentes", "100", "quantas últimas pesquisas guardar por usuário (1 a 1000)"),
+                 ("analises", "pastasrede", "0", "1|0 permite usar pastas da rede nas Análises cruzadas (padrão 0 = só pastas deste computador)")]
+    faltam_ini = [x for x in novas_ini if not cp.has_option(x[0], x[1])]
+    rede_antiga = cp.has_option("analises", "rede")
+    if (faltam_ini or rede_antiga) and os.path.exists(CONFIG_INI):
+        try:
+            with open(CONFIG_INI, "r", encoding="utf-8-sig") as f: texto_ini = f.read()
+            if rede_antiga:
+                texto_ini = re.sub(r"(?im)^[ \t]*rede[ \t]*=[^\n]*\n?", "", texto_ini)
+            for sec_, k_, v_, c_ in faltam_ini: texto_ini = _ini_definir(texto_ini, sec_, k_, v_, c_)
+            with open(CONFIG_INI, "w", encoding="utf-8", newline="\r\n") as f: f.write(texto_ini.replace("\r\n", "\n"))
+        except Exception: pass
     pals = []
     for p in cp.get("cores", "paletas", fallback="").split(";"):
         p = p.strip()
@@ -3979,6 +4732,74 @@ def _formatar_valor(valor, formato):
     return formatar_br(valor)
 
 
+_RE_CTRL_PLANILHA = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _texto_planilha(v):
+    if isinstance(v, bytes): v = v.decode("latin-1", "replace")
+    if isinstance(v, str): return _RE_CTRL_PLANILHA.sub("", v)
+    return v
+
+
+def _gravar_txt_alinhado(df, destino):
+    colunas = []
+    for c in df.columns:
+        s = df[c]
+        if pd.api.types.is_bool_dtype(s):
+            txt = s.map(lambda v: "" if pd.isna(v) else ("Sim" if v else "Não")); direita = False
+        elif pd.api.types.is_numeric_dtype(s):
+            txt = s.map(lambda v: "" if pd.isna(v) else (str(int(v)) if float(v).is_integer() and abs(v) < 1e15
+                                                          else repr(float(v)).replace(".", ",")))
+            direita = True
+        elif pd.api.types.is_datetime64_any_dtype(s):
+            so_data = bool((s.dropna().dt.normalize() == s.dropna()).all())
+            fmt = "%d/%m/%Y" if so_data else "%d/%m/%Y %H:%M:%S"
+            txt = s.map(lambda v: "" if pd.isna(v) else v.strftime(fmt)); direita = False
+        else:
+            txt = s.map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v)); direita = False
+        txt = txt.astype(str).str.replace("\r", " ", regex=False).str.replace("\n", " ", regex=False)
+        nome = str(c)
+        larg = max(len(nome), int(txt.str.len().max()) if len(txt) else 0)
+        colunas.append((nome, txt, larg, direita))
+    with open(destino, "w", encoding="utf-8-sig", newline="\r\n") as f:
+        f.write("  ".join(n.rjust(w) if d else n.ljust(w) for n, _s, w, d in colunas).rstrip() + "\n")
+        f.write("  ".join("-" * w for _n, _s, w, _d in colunas) + "\n")
+        if colunas and len(df):
+            partes = [s.str.rjust(w) if d else s.str.ljust(w) for _n, s, w, d in colunas]
+            linhas = partes[0]
+            for p in partes[1:]: linhas = linhas + "  " + p
+            for ln in linhas.str.rstrip(): f.write(ln + "\n")
+
+
+def _gravar_df_arquivo(df, destino):
+    df = df.copy()
+    df.columns = [_texto_planilha(str(c)) for c in df.columns]
+    for c in df.columns:
+        s = df[c]
+        try:
+            if getattr(s.dt, "tz", None) is not None: df[c] = s.dt.tz_localize(None); continue
+        except (AttributeError, TypeError): pass
+        if s.dtype == object or pd.api.types.is_string_dtype(s.dtype):
+            df[c] = s.map(_texto_planilha)
+    base, ext = os.path.splitext(destino)
+    tmp = f"{base}.tmp_tabwon{ext}"
+    lw = destino.lower()
+    try:
+        if lw.endswith(".csv"): df.to_csv(tmp, sep=";", decimal=",", index=False, encoding="utf-8-sig")
+        elif lw.endswith(".txt"): _gravar_txt_alinhado(df, tmp)
+        else:
+            if len(df) > 1048575:
+                raise ValueError(f"O resultado tem {len(df):,} linhas e o Excel aceita até 1.048.575. "
+                                 "Salve em CSV ou TXT.".replace(",", "."))
+            df.to_excel(tmp, index=False, engine="openpyxl")
+        os.replace(tmp, destino)
+    except BaseException:
+        try: os.remove(tmp)
+        except Exception: pass
+        raise
+    return len(df)
+
+
 def _openpyxl_format(fmt):
     if not fmt: return None
     tipo = fmt.get("tipo", "")
@@ -4048,30 +4869,121 @@ def carregar_imagem_com_fundo(img_path, max_h, bg_hex=COR_FUNDO):
     except Exception: return None
 
 
+def _ler_index_ini(caminho):
+    import configparser
+    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    cp.optionxform = str
+    with open(caminho, "r", encoding="utf-8-sig") as f: cp.read_file(f)
+    index = {}
+    for sec in cp.sections():
+        g = cp[sec]
+        try:
+            arquivo = g.get("arquivo") or os.path.basename(g.get("parquet", ""))
+            index[sec] = {"arquivo": arquivo, "parquet": g.get("parquet", ""), "nome": g.get("nome", os.path.basename(sec)),
+                          "mtime": int(g.get("dbc_mtime", "0") or 0), "size": int(g.get("dbc_tamanho", "0") or 0),
+                          "hash_rapido": g.get("hash", ""), "modificado_em": g.get("dbc_modificado", ""),
+                          "criado_em": g.get("convertido_em", "")}
+        except Exception: continue
+    return index
+
+
 def _carregar_index():
     for tentativa in range(5):
-        if not os.path.exists(INDEX_CACHE): return {}
         try:
-            with open(INDEX_CACHE, "r", encoding="utf-8") as f: return json.load(f)
+            if os.path.exists(INDEX_CACHE): return _ler_index_ini(INDEX_CACHE)
+            if os.path.exists(INDEX_CACHE_ANTIGO):
+                with open(INDEX_CACHE_ANTIGO, "r", encoding="utf-8") as f: return json.load(f)
+            return {}
         except Exception:
             time.sleep(0.2 * (tentativa + 1))
     return {}
 
 
+def _texto_index_ini(index):
+    linhas = ["; TabWon - índice do cache Parquet, atualizado automaticamente.",
+              "; Cada seção é um DBC: nome, data/hora e tamanho do DBC quando foi convertido, data/hora da",
+              "; conversão e o Parquet correspondente. Se o DBC mudar, o Parquet é refeito na próxima tabulação.",
+              ""]
+    for dbc in sorted(index, key=lambda k: k.lower()):
+        v = index[dbc] or {}
+        if "[" in dbc or "]" in dbc or "\n" in dbc: continue
+        arquivo = v.get("arquivo", "")
+        mt = int(v.get("mtime", 0) or 0)
+        try: mod = v.get("modificado_em") or datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S")
+        except Exception: mod = ""
+        linhas += [f"[{dbc}]",
+                   f"nome = {v.get('nome') or os.path.basename(dbc)}",
+                   f"dbc_modificado = {mod}",
+                   f"dbc_mtime = {mt}",
+                   f"dbc_tamanho = {int(v.get('size', 0) or 0)}",
+                   f"hash = {v.get('hash_rapido', '')}",
+                   f"convertido_em = {v.get('criado_em', '')}",
+                   f"parquet = {v.get('parquet') or os.path.join(CACHE_DIR, arquivo)}",
+                   f"arquivo = {arquivo}",
+                   ""]
+    return "\n".join(linhas)
+
+
 def _salvar_index(index):
-    temp = INDEX_CACHE + f".{os.getpid()}.{threading.get_ident()}.tmp"
+    temp = os.path.join(CACHE_DIR, f"tmp_indice_{os.getpid()}_{threading.get_ident()}.ini")
     try:
-        with open(temp, "w", encoding="utf-8") as f: json.dump(index, f, indent=2)
+        with open(temp, "w", encoding="utf-8", newline="\r\n") as f: f.write(_texto_index_ini(index))
         for tentativa in range(50):
             try:
-                os.replace(temp, INDEX_CACHE); return
+                os.replace(temp, INDEX_CACHE); break
             except PermissionError:
                 time.sleep(0.2)
-        os.replace(temp, INDEX_CACHE)
+        else:
+            os.replace(temp, INDEX_CACHE)
+        if os.path.exists(INDEX_CACHE_ANTIGO):
+            try: os.remove(INDEX_CACHE_ANTIGO)
+            except Exception: pass
     except Exception:
         try:
             if os.path.exists(temp): os.remove(temp)
         except Exception: pass
+
+
+def _index_por_caminho(index):
+    return {os.path.normcase(os.path.normpath(k)): v for k, v in (index or {}).items()}
+
+
+_MEMO_NO_INDEX = {"chaves": None}
+
+
+def _registrar_varios_no_index(itens):
+    if not itens: return
+    with _CACHE_LOCK, _TravaArquivo(_TRAVA_INDEX):
+        index = _carregar_index()
+        for dbc_path, info, parquet in itens:
+            nome, mtime, size, hash_rapido = info
+            index[dbc_path] = {"arquivo": os.path.basename(parquet) if parquet else nome, "parquet": parquet or "",
+                               "nome": os.path.basename(dbc_path), "mtime": mtime, "size": size,
+                               "hash_rapido": hash_rapido, "criado_em": time.strftime("%Y-%m-%d %H:%M:%S")}
+        _salvar_index(index)
+    if _MEMO_NO_INDEX["chaves"] is not None:
+        _MEMO_NO_INDEX["chaves"].update(os.path.normcase(os.path.normpath(d)) for d, _i, _p in itens)
+
+
+def _remover_do_index(dbcs):
+    if not dbcs: return 0
+    alvo = {os.path.normcase(os.path.normpath(d)) for d in dbcs}
+    with _CACHE_LOCK, _TravaArquivo(_TRAVA_INDEX):
+        index = _carregar_index()
+        tirar = [k for k in index if os.path.normcase(os.path.normpath(k)) in alvo and not os.path.exists(k)]
+        if not tirar: return 0
+        arquivos = {(index[k] or {}).get("arquivo") for k in tirar}
+        for k in tirar: del index[k]
+        _salvar_index(index)
+        if _MEMO_NO_INDEX["chaves"] is not None:
+            _MEMO_NO_INDEX["chaves"].difference_update(os.path.normcase(os.path.normpath(k)) for k in tirar)
+        usados = {(v or {}).get("arquivo") for v in index.values()}
+        for arquivo in arquivos - usados:
+            if not arquivo: continue
+            for pasta in (CACHE_DIR, CACHE_LOCAL):
+                try: os.remove(os.path.join(pasta, arquivo))
+                except OSError: pass
+    return len(tirar)
 
 
 def _hash_rapido(caminho, chunk=1024 * 1024):
@@ -4282,6 +5194,571 @@ def _ler_dbf_estrutura(caminho):
         if bloco[:1] == b"*": continue
         regs.append({c["nome"]: bloco[c["pos"]:c["pos"] + c["tam"]].decode(cp, errors="replace").strip() for c in campos})
     return {"cabecalho": dados[:tam_cab], "tam_reg": tam_reg, "cp": cp, "campos": campos, "regs": regs}
+
+
+_TIPOS_DBF = {"C": "Caractere", "N": "Numérico", "F": "Numérico flutuante", "D": "Data", "L": "Lógico",
+              "M": "Memo", "I": "Inteiro", "B": "Duplo", "Y": "Moeda", "T": "Data e hora", "@": "Data e hora",
+              "G": "Geral (binário)", "P": "Imagem (binário)", "+": "Autoincremento", "O": "Duplo", "V": "Caractere variável",
+              "W": "Binário", "Q": "Binário variável", "0": "Controle (sistema)"}
+_DIALETOS_SQL = ["SQL", "PostgreSQL", "SQL Server", "MySQL / MariaDB", "SQLite", "DuckDB", "Oracle"]
+
+
+def _ler_cabecalho_dbf(caminho):
+    import struct
+    with open(caminho, "rb") as f:
+        ini = f.read(32)
+        if len(ini) < 32: raise ValueError("arquivo muito pequeno para ser DBF")
+        n_reg, tam_cab, tam_reg = struct.unpack("<IHH", ini[4:12])
+        if tam_cab < 33 or tam_reg < 1: raise ValueError("cabeçalho DBF inválido")
+        resto = f.read(max(0, tam_cab - 32))
+    dados = ini + resto
+    campos = []; pos = 1; i = 32
+    while i + 32 <= len(dados) and dados[i] != 0x0D:
+        nome = dados[i:i + 11].split(b"\0")[0].decode("latin-1", errors="replace").strip()
+        if not nome: break
+        campos.append({"nome": nome, "tipo": chr(dados[i + 11]), "pos": pos, "tam": dados[i + 16], "dec": dados[i + 17]})
+        pos += dados[i + 16]; i += 32
+    if not campos: raise ValueError("nenhum campo encontrado no cabeçalho")
+    data = None
+    try:
+        a = ini[1]; data = datetime(1900 + a if a > 80 else 2000 + a, ini[2], ini[3])
+    except Exception: pass
+    return {"n_reg": n_reg, "tam_cab": tam_cab, "tam_reg": tam_reg, "versao": ini[0], "data": data,
+            "cp": _CODEPAGES_DBF.get(ini[29], ""), "campos": campos}
+
+
+def _tipo_sql_dbf(campo, dialeto):
+    t = campo["tipo"].upper(); n = int(campo["tam"] or 0); d = int(campo["dec"] or 0)
+    pg = dialeto == "PostgreSQL"; ms = dialeto == "SQL Server"; my = dialeto.startswith("MySQL")
+    lite = dialeto == "SQLite"; duck = dialeto == "DuckDB"; ora = dialeto == "Oracle"
+    if t in ("C", "V"):
+        if lite: return "TEXT"
+        return f"VARCHAR2({max(1, n)})" if ora else f"VARCHAR({max(1, n)})"
+    if t == "N":
+        p = max(1, min(n - (1 if d else 0), 38)); s = min(d, p)
+        if ora: return f"NUMBER({p},{s})" if s else f"NUMBER({p})"
+        return (f"DECIMAL({p},{s})" if (ms or my) else f"NUMERIC({p},{s})") if s else (f"DECIMAL({p})" if (ms or my) else f"NUMERIC({p})")
+    if t in ("F", "B", "O"):
+        if pg: return "DOUBLE PRECISION"
+        if ms: return "FLOAT"
+        if lite: return "REAL"
+        if ora: return "BINARY_DOUBLE"
+        return "DOUBLE"
+    if t in ("I", "+"):
+        return "NUMBER(10)" if ora else "INTEGER"
+    if t == "Y":
+        return "NUMBER(19,4)" if ora else ("DECIMAL(19,4)" if (ms or my) else "NUMERIC(19,4)")
+    if t == "D":
+        return "TEXT" if lite else "DATE"
+    if t in ("T", "@"):
+        if ms: return "DATETIME2"
+        if my: return "DATETIME"
+        if lite: return "TEXT"
+        return "TIMESTAMP"
+    if t == "L":
+        if ms: return "BIT"
+        if lite: return "INTEGER"
+        if ora: return "NUMBER(1)"
+        return "BOOLEAN"
+    if t == "M":
+        if ms: return "VARCHAR(MAX)"
+        if ora: return "CLOB"
+        return "TEXT" if (pg or my or lite or duck) else "VARCHAR(10000)"
+    if ms: return "VARBINARY(MAX)"
+    if pg: return "BYTEA"
+    return "BLOB"
+
+
+def _ident_sql(nome, dialeto):
+    if dialeto == "SQL Server": return "[" + nome.replace("]", "]]") + "]"
+    if dialeto.startswith("MySQL"): return "`" + nome.replace("`", "``") + "`"
+    return '"' + nome.replace('"', '""') + '"'
+
+
+def _sql_create_table(campos, tabela, dialeto="SQL", origem=""):
+    tabela = re.sub(r"[^0-9A-Za-z_]", "_", tabela or "tabela") or "tabela"
+    if tabela[0].isdigit(): tabela = "t_" + tabela
+    larg = max([len(_ident_sql(c["nome"], dialeto)) for c in campos] + [4])
+    linhas = [f"    {_ident_sql(c['nome'], dialeto).ljust(larg)}  {_tipo_sql_dbf(c, dialeto)}"
+              for c in campos if c["tipo"] != "0"]
+    cab = f"-- Estrutura de {origem}\n" if origem else ""
+    cab += f"-- {len(linhas)} campo(s) · formato: {dialeto}\n"
+    return cab + f"CREATE TABLE {_ident_sql(tabela, dialeto)} (\n" + ",\n".join(linhas) + "\n);\n"
+
+
+_TIPOS_NUMERICOS_DBF = ("N", "F", "I", "B", "Y", "O", "+")
+_JUNCOES = {"INNER": ("=", "Só os registros com correspondência nas duas tabelas"),
+            "LEFT": ("⟕", "Todos os registros da 1ª tabela e os correspondentes da 2ª"),
+            "RIGHT": ("⟖", "Todos os registros da 2ª tabela e os correspondentes da 1ª"),
+            "FULL": ("⟗", "Todos os registros das duas tabelas")}
+
+
+def _pasta_de_rede(p):
+    try: p = os.path.abspath(p)
+    except Exception: return False
+    if p.startswith("\\\\") or p.startswith("//"): return True
+    if os.name == "nt":
+        try:
+            import ctypes
+            drive = os.path.splitdrive(p)[0]
+            if drive: return ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4
+        except Exception: pass
+    return False
+
+
+def _ler_dbf_dataframe(caminho):
+    import numpy as np
+    info = _ler_cabecalho_dbf(caminho)
+    tam = info["tam_reg"]
+    with open(caminho, "rb") as f:
+        f.seek(info["tam_cab"]); dados = f.read(info["n_reg"] * tam)
+    n = len(dados) // tam
+    campos = [c for c in info["campos"] if c["tipo"] != "0" and c["pos"] + c["tam"] <= tam]
+    if not n:
+        return pd.DataFrame({c["nome"]: pd.Series([], dtype="object") for c in campos})
+    arr = np.frombuffer(dados[:n * tam], dtype=np.uint8).reshape(n, tam)
+    arr = arr[arr[:, 0] != 0x2A]
+    cp = info["cp"] or "latin-1"
+    cols = {}
+    for c in campos:
+        bloco = np.ascontiguousarray(arr[:, c["pos"]:c["pos"] + c["tam"]])
+        t = c["tipo"].upper()
+        try:
+            if t == "I" and c["tam"] == 4:
+                cols[c["nome"]] = pd.Series(bloco.view("<i4").ravel()); continue
+            if t in ("B", "O") and c["tam"] == 8:
+                cols[c["nome"]] = pd.Series(bloco.view("<f8").ravel()); continue
+            if t == "Y" and c["tam"] == 8:
+                cols[c["nome"]] = pd.Series(bloco.view("<i8").ravel() / 10000.0); continue
+            s = pd.Series(bloco.view(f"S{c['tam']}").ravel()).str.decode(cp, errors="replace").str.strip()
+            s = s.str.replace("\x00", "", regex=False)
+            if t in ("N", "F"):
+                v = pd.to_numeric(s.where(s != "", None), errors="coerce")
+                if not c["dec"] and v.notna().any():
+                    try:
+                        if (v.dropna() % 1 == 0).all() and v.abs().max() < 9e15: v = v.astype("Int64")
+                    except Exception: pass
+                cols[c["nome"]] = v
+            elif t == "D":
+                cols[c["nome"]] = pd.to_datetime(s.where(s != "", None), format="%Y%m%d", errors="coerce").dt.date
+            elif t == "L":
+                cols[c["nome"]] = s.str.upper().map({"T": True, "Y": True, "S": True, "F": False, "N": False})
+            else:
+                cols[c["nome"]] = s.where(s != "", None)
+        except Exception:
+            cols[c["nome"]] = pd.Series(bloco.view(f"S{c['tam']}").ravel()).str.decode("latin-1", errors="replace").str.strip()
+    return pd.DataFrame(cols)
+
+
+def _sql_analise(tabelas, ligacoes, opcoes=None):
+    opcoes = opcoes or {}
+    if not tabelas: return "", []
+    avisos = []
+    por_alias = {t["alias"]: t for t in tabelas}
+    tipos = {t["alias"]: {c["nome"]: c["tipo"] for c in t.get("campos", [])} for t in tabelas}
+
+    def _ref(alias, campo): return f"{_sql_ident(alias)}.{_sql_ident(campo)}"
+
+    def _cond(lg):
+        ta = tipos.get(lg["a"], {}).get(lg["ca"], "C"); tb = tipos.get(lg["b"], {}).get(lg["cb"], "C")
+        ra, rb = _ref(lg["a"], lg["ca"]), _ref(lg["b"], lg["cb"])
+        if ta in _TIPOS_NUMERICOS_DBF and tb in _TIPOS_NUMERICOS_DBF: return f"{ra} = {rb}"
+        return f"trim(CAST({ra} AS VARCHAR)) = trim(CAST({rb} AS VARCHAR))"
+    validas = [lg for lg in ligacoes if lg["a"] in por_alias and lg["b"] in por_alias and lg["a"] != lg["b"]]
+    ordem = [tabelas[0]["alias"]]; partes = [f"FROM {_sql_ident(tabelas[0]['alias'])}"]
+    usados = set()
+    pend = [t["alias"] for t in tabelas[1:]]
+    while pend:
+        prox = None
+        for al in pend:
+            liga = [lg for lg in validas if (lg["a"] == al and lg["b"] in ordem) or (lg["b"] == al and lg["a"] in ordem)]
+            if liga: prox = (al, liga); break
+        if prox is None:
+            al = pend[0]
+            partes.append(f"CROSS JOIN {_sql_ident(al)}")
+            avisos.append(f"A tabela {al} não está ligada às demais: cada registro dela é combinado com todos os "
+                          f"outros (produto cartesiano). Arraste um campo para ligá-la.")
+            ordem.append(al); pend.remove(al); continue
+        al, liga = prox
+        lg0 = liga[0]; tipo = lg0.get("tipo", "INNER")
+        if lg0["a"] == al: tipo = {"LEFT": "RIGHT", "RIGHT": "LEFT"}.get(tipo, tipo)
+        nome_j = {"INNER": "INNER JOIN", "LEFT": "LEFT JOIN", "RIGHT": "RIGHT JOIN", "FULL": "FULL OUTER JOIN"}[tipo]
+        partes.append(f"{nome_j} {_sql_ident(al)} ON " + "\n    AND ".join(_cond(lg) for lg in liga))
+        usados.update(id(lg) for lg in liga)
+        ordem.append(al); pend.remove(al)
+    sobras = [lg for lg in validas if id(lg) not in usados]
+    saida = []
+    for t in tabelas:
+        for c in t.get("marcados", []):
+            saida.append((t["alias"], c))
+    nomes_vistos = {}
+    sel = []
+    for al, c in saida:
+        k = c.upper(); nomes_vistos[k] = nomes_vistos.get(k, 0) + 1
+    for al, c in saida:
+        expr = _ref(al, c)
+        if nomes_vistos[c.upper()] > 1: expr += f" AS {_sql_ident(al + '_' + c)}"
+        sel.append(expr)
+    agrupar = bool(opcoes.get("agrupar")) and bool(sel)
+    if agrupar: sel_txt = ",\n       ".join(sel + ['COUNT(*) AS "QTD"'])
+    elif sel: sel_txt = ",\n       ".join(sel)
+    else: sel_txt = "*"
+    distinto = "DISTINCT " if opcoes.get("distinto") and not agrupar else ""
+    sql = f"SELECT {distinto}{sel_txt}\n" + "\n".join(partes)
+    filtros = [_cond(lg) for lg in sobras]
+    filtro_usuario = str(opcoes.get("filtro") or "").strip()
+    if filtro_usuario: filtros.append(f"({filtro_usuario})")
+    if filtros: sql += "\nWHERE " + "\n  AND ".join(filtros)
+    qtd = str(opcoes.get("qtd") or "").strip()
+    if agrupar:
+        sql += "\nGROUP BY " + ", ".join(str(i) for i in range(1, len(sel) + 1))
+        if qtd: sql += f"\nHAVING {qtd}"
+        sql += "\nORDER BY " + ", ".join(str(i) for i in range(1, len(sel) + 1))
+    elif qtd:
+        avisos.append("A condição de quantidade (QTD) só vale com \"Contar por campos marcados\".")
+    try: lim = int(opcoes.get("limite") or 0)
+    except Exception: lim = 0
+    if lim > 0: sql += f"\nLIMIT {lim}"
+    if not sel: avisos.append("Nenhum campo marcado: o resultado traz todos os campos (SELECT *).")
+    return sql, avisos
+
+
+def _cond_literal(classe, valor):
+    v = valor.strip()
+    if classe in ("numero", "qtd"):
+        x = v.replace(" ", "")
+        if "," in x: x = x.replace(".", "").replace(",", ".")
+        try: float(x)
+        except ValueError: raise ValueError(f"\"{v}\" não é um número.")
+        return x
+    if classe == "data":
+        m = (re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", v) or re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", v)
+             or re.fullmatch(r"(\d{4})(\d{2})(\d{2})", v))
+        if not m: raise ValueError(f"\"{v}\" não é uma data. Use dd/mm/aaaa.")
+        a, b, c = (int(g) for g in m.groups())
+        ano, mes, dia = (c, b, a) if "/" in v else (a, b, c)
+        try: datetime(ano, mes, dia)
+        except ValueError: raise ValueError(f"\"{v}\" não é uma data válida.")
+        return f"DATE '{ano:04d}-{mes:02d}-{dia:02d}'"
+    return "'" + v.replace("'", "''") + "'"
+
+
+def _cond_sql(ref, classe, op, v1, v2):
+    if classe == "qtd": col = ref
+    elif classe == "numero": col = ref
+    elif classe == "data": col = f"CAST({ref} AS DATE)"
+    else: col = f"trim(CAST({ref} AS VARCHAR))"
+    txt = f"CAST({ref} AS VARCHAR)"
+    if op == "vazio": return f"({ref} IS NULL OR trim(CAST({ref} AS VARCHAR)) = '')"
+    if op == "nvazio": return f"NOT ({ref} IS NULL OR trim(CAST({ref} AS VARCHAR)) = '')"
+    if op in ("contem", "ncontem", "comeca", "termina"):
+        if not v1.strip(): raise ValueError("Informe o valor.")
+        pad = {"contem": "%{}%", "ncontem": "%{}%", "comeca": "{}%", "termina": "%{}"}[op]
+        lit = "'" + pad.format(v1.strip().replace("'", "''")) + "'"
+        return f"{txt} {'NOT ILIKE' if op == 'ncontem' else 'ILIKE'} {lit}"
+    if op in ("in", "nin"):
+        itens = [x for x in re.split(r"[;\n]", v1) if x.strip()]
+        if not itens: raise ValueError("Informe os valores, separados por ponto e vírgula.")
+        lista = ", ".join(_cond_literal(classe, x) for x in itens)
+        return f"{col} {'NOT IN' if op == 'nin' else 'IN'} ({lista})"
+    if not v1.strip(): raise ValueError("Informe o valor.")
+    if op == "entre":
+        if not v2.strip(): raise ValueError("Informe o valor final do intervalo.")
+        return f"{col} BETWEEN {_cond_literal(classe, v1)} AND {_cond_literal(classe, v2)}"
+    return f"{col} {op} {_cond_literal(classe, v1)}"
+
+
+def _cond_juntar(atual, nova, conector):
+    atual = atual.strip()
+    if not atual: return nova
+    if conector == "OR":
+        base = f"({atual})" if re.search(r"\bAND\b", atual, re.I) else atual
+        return f"{base} OR {nova}"
+    base = f"({atual})" if re.search(r"\bOR\b", atual, re.I) else atual
+    return f"{base} AND {nova}"
+
+
+def _cond_ref(c):
+    if c.get("alvo") == "qtd": return "COUNT(*)"
+    return f"{_sql_ident(c.get('tabela', ''))}.{_sql_ident(c.get('campo', ''))}"
+
+
+def _cond_expr(c):
+    if c.get("alvo") in ("sql", "qtd_sql"): return str(c.get("sql") or "").strip()
+    return _cond_sql(_cond_ref(c), c.get("classe", "texto"), c.get("op", "="), str(c.get("v1", "")), str(c.get("v2", "")))
+
+
+def _condicoes_para_sql(conds):
+    onde, qtd = "", ""
+    for c in conds or []:
+        try: e = _cond_expr(c)
+        except ValueError: continue
+        if not e: continue
+        if c.get("alvo") in ("qtd", "qtd_sql"):
+            qtd = _cond_juntar(qtd, f"({e})" if c.get("alvo") == "qtd_sql" and re.search(r"\b(?:AND|OR)\b", e, re.I) else e, "AND")
+        else:
+            if c.get("alvo") == "sql" and re.search(r"\b(?:AND|OR)\b", e, re.I) and onde: e = f"({e})"
+            onde = _cond_juntar(onde, e, c.get("conector") or "AND")
+    return onde, qtd
+
+
+_SQL_ID = r'(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)'
+_SQL_REF = rf'({_SQL_ID})\s*\.\s*({_SQL_ID})'
+_SQL_LIT = r"(?:'(?:[^']|'')*'|DATE\s+'\d{4}-\d{2}-\d{2}'|-?\d+(?:\.\d+)?)"
+
+
+def _sql_nome(ident):
+    ident = ident.strip()
+    if ident.startswith('"') and ident.endswith('"'): return ident[1:-1].replace('""', '"')
+    return ident
+
+
+def _sql_mascarar(texto):
+    out = []; prof = 0; aspas = None; i = 0
+    while i < len(texto):
+        ch = texto[i]
+        if aspas:
+            out.append("x")
+            if ch == aspas:
+                if i + 1 < len(texto) and texto[i + 1] == aspas: out.append("x"); i += 2; continue
+                aspas = None
+        elif ch in ("'", '"'): aspas = ch; out.append("x")
+        elif ch == "(": prof += 1; out.append("(" if prof == 1 else "x")
+        elif ch == ")":
+            out.append(")" if prof == 1 else "x"); prof = max(0, prof - 1)
+        else: out.append(ch if prof == 0 else "x")
+        i += 1
+    return "".join(out)
+
+
+def _sql_dividir(texto, padrao):
+    masc = _sql_mascarar(texto)
+    partes, sep, ini = [], [], 0
+    for m in re.finditer(padrao, masc, re.I):
+        partes.append(texto[ini:m.start()]); sep.append(m.group(0).strip().upper()); ini = m.end()
+    partes.append(texto[ini:])
+    return [p.strip() for p in partes], sep
+
+
+def _sql_dividir_logico(texto, so_and=False):
+    masc = _sql_mascarar(texto)
+    partes, sep, ini, entre = [], [], 0, False
+    for m in re.finditer(r"\b(BETWEEN|AND|OR)\b", masc, re.I):
+        p = m.group(1).upper()
+        if p == "BETWEEN": entre = True; continue
+        if p == "AND" and entre: entre = False; continue
+        if so_and and p == "OR": continue
+        partes.append(texto[ini:m.start()]); sep.append(p); ini = m.end()
+    partes.append(texto[ini:])
+    return [x.strip() for x in partes], sep
+
+
+def _sql_tirar_parenteses(texto):
+    t = texto.strip()
+    while t.startswith("(") and t.endswith(")"):
+        masc = _sql_mascarar(t)
+        if masc.find(")") != len(t) - 1: break
+        t = t[1:-1].strip()
+    return t
+
+
+def _sql_literal_valor(lit):
+    lit = lit.strip()
+    m = re.fullmatch(r"DATE\s+'(\d{4})-(\d{2})-(\d{2})'", lit, re.I)
+    if m: return "data", f"{m.group(3)}/{m.group(2)}/{m.group(1)}"
+    if lit.startswith("'"): return "texto", lit[1:-1].replace("''", "'")
+    return "numero", lit.replace(".", ",")
+
+
+def _sql_cond_simples(texto, tipos=None, qtd=False):
+    t = texto.strip()
+    tipos = tipos or {}
+    ref_col = r"COUNT\(\s*\*\s*\)" if qtd else _SQL_REF
+
+    def _alvo(m_al, m_cp):
+        if qtd: return None, None
+        return _sql_nome(m_al), _sql_nome(m_cp)
+
+    def _classe_ref(al, cp, forma):
+        if qtd: return "qtd"
+        if forma == "data": return "data"
+        if forma == "texto": return "texto"
+        tp = tipos.get((str(al).upper(), str(cp).upper()))
+        if tp is None: return "numero"
+        if tp in _TIPOS_NUMERICOS_DBF: return "numero"
+        if tp in ("D", "T", "@"): return "data"
+        return "texto"
+
+    def _cond(al, cp, classe, op, v1="", v2=""):
+        c = {"alvo": "qtd" if qtd else "campo", "classe": classe, "op": op, "v1": v1, "v2": v2}
+        if not qtd: c.update({"tabela": al, "campo": cp})
+        return c
+    if not qtd:
+        r = _SQL_REF
+        m = re.fullmatch(rf"(NOT\s+)?\(\s*{r}\s+IS\s+NULL\s+OR\s+trim\(\s*CAST\(\s*{r}\s+AS\s+VARCHAR\s*\)\s*\)\s*=\s*''\s*\)", t, re.I)
+        if m and _sql_nome(m.group(2)).upper() == _sql_nome(m.group(4)).upper() and _sql_nome(m.group(3)).upper() == _sql_nome(m.group(5)).upper():
+            al, cp = _alvo(m.group(2), m.group(3))
+            return _cond(al, cp, _classe_ref(al, cp, None), "nvazio" if m.group(1) else "vazio")
+        m = re.fullmatch(rf"CAST\(\s*{r}\s+AS\s+VARCHAR\s*\)\s+(NOT\s+)?I?LIKE\s+'((?:[^']|'')*)'", t, re.I)
+        if m:
+            al, cp = _alvo(m.group(1), m.group(2)); padrao = m.group(4).replace("''", "'")
+            nao = bool(m.group(3))
+            if padrao.startswith("%") and padrao.endswith("%") and len(padrao) >= 2:
+                return _cond(al, cp, _classe_ref(al, cp, None), "ncontem" if nao else "contem", padrao[1:-1])
+            if nao: return None
+            if padrao.endswith("%"): return _cond(al, cp, _classe_ref(al, cp, None), "comeca", padrao[:-1])
+            if padrao.startswith("%"): return _cond(al, cp, _classe_ref(al, cp, None), "termina", padrao[1:])
+            return None
+    if qtd: col = rf"(COUNT\(\s*\*\s*\))"
+    else: col = rf"(?:CAST\(\s*{_SQL_REF}\s+AS\s+(DATE)\s*\)|trim\(\s*CAST\(\s*{_SQL_REF}\s+AS\s+(VARCHAR)\s*\)\s*\)|{_SQL_REF})"
+
+    def _ref_de(m):
+        if qtd: return None, None, None
+        g = m.groups()
+        if g[0]: return _sql_nome(g[0]), _sql_nome(g[1]), "data"
+        if g[3]: return _sql_nome(g[3]), _sql_nome(g[4]), "texto"
+        return _sql_nome(g[6]), _sql_nome(g[7]), None
+    n = 1 if qtd else 8
+    m = re.fullmatch(rf"{col}\s+(NOT\s+)?IN\s*\((.*)\)", t, re.I | re.S)
+    if m:
+        al, cp, forma = _ref_de(m); lits = m.group(n + 2)
+        itens = re.findall(_SQL_LIT, lits, re.I)
+        if not itens or re.sub(_SQL_LIT, "", lits, flags=re.I).replace(",", "").strip(): return None
+        vals = [_sql_literal_valor(x)[1] for x in itens]
+        return _cond(al, cp, _classe_ref(al, cp, forma), "nin" if m.group(n + 1) else "in", "; ".join(vals))
+    m = re.fullmatch(rf"{col}\s+BETWEEN\s+({_SQL_LIT})\s+AND\s+({_SQL_LIT})", t, re.I)
+    if m:
+        al, cp, forma = _ref_de(m)
+        return _cond(al, cp, _classe_ref(al, cp, forma), "entre", _sql_literal_valor(m.group(n + 1))[1],
+                     _sql_literal_valor(m.group(n + 2))[1])
+    m = re.fullmatch(rf"{col}\s*(<>|>=|<=|=|>|<)\s*({_SQL_LIT})", t, re.I)
+    if m:
+        al, cp, forma = _ref_de(m)
+        return _cond(al, cp, _classe_ref(al, cp, forma), m.group(n + 1), _sql_literal_valor(m.group(n + 2))[1])
+    return None
+
+
+def _sql_condicoes(texto, tipos=None, qtd=False):
+    t = texto.strip()
+    if not t: return []
+    c = _sql_cond_simples(t, tipos, qtd)
+    if c: return [dict(c, conector="AND")]
+    partes, sep = _sql_dividir_logico(t)
+    if len(partes) == 1:
+        if not (t.startswith("(") and t.endswith(")") and _sql_mascarar(t).find(")") == len(t) - 1): return None
+        return _sql_condicoes(t[1:-1], tipos, qtd)
+    if "AND" in sep[sep.index("OR"):] if "OR" in sep else False: return None
+    if qtd and "OR" in sep: return None
+    res = _sql_condicoes(partes[0], tipos, qtd) if partes[0].startswith("(") else None
+    if res is None:
+        c0 = _sql_cond_simples(partes[0], tipos, qtd)
+        if not c0: return None
+        res = [dict(c0, conector="AND")]
+    for conector, parte in zip(sep, partes[1:]):
+        c = _sql_cond_simples(parte, tipos, qtd)
+        if not c: return None
+        res.append(dict(c, conector=conector))
+    return res
+
+
+def _condicoes_salvas(a, tipos=None):
+    conds = a.get("condicoes")
+    if isinstance(conds, list):
+        return [dict(c) for c in conds if isinstance(c, dict) and c.get("alvo") in ("campo", "qtd", "sql", "qtd_sql")]
+    res = []
+    filtro = str(a.get("filtro") or "").strip()
+    if filtro:
+        convertidas = _sql_condicoes(filtro, tipos)
+        res += convertidas if convertidas else [{"alvo": "sql", "sql": filtro, "conector": "AND"}]
+    qtd = str(a.get("filtro_qtd") or "").strip()
+    if qtd:
+        convertidas = _sql_condicoes(qtd, tipos, qtd=True)
+        res += convertidas if convertidas else [{"alvo": "qtd_sql", "sql": qtd, "conector": "AND",
+                                                 "texto": str(a.get("filtro_qtd_texto") or "")}]
+    return res
+
+
+def _sql_para_desenho(sql, tipos=None):
+    texto = (sql or "").strip().rstrip(";").strip()
+    res = {"tabelas": [], "ligacoes": [], "selecao": [], "todos": False, "agrupar": False, "distinto": False,
+           "condicoes": [], "limite": "0", "ignorados": []}
+    masc = _sql_mascarar(texto)
+    chaves = [("SELECT", r"\bSELECT\b"), ("FROM", r"\bFROM\b"), ("WHERE", r"\bWHERE\b"), ("GROUP", r"\bGROUP\s+BY\b"),
+              ("HAVING", r"\bHAVING\b"), ("ORDER", r"\bORDER\s+BY\b"), ("LIMIT", r"\bLIMIT\b")]
+    pos = []
+    for nome, padrao in chaves:
+        m = re.search(padrao, masc, re.I)
+        if m: pos.append((m.start(), m.end(), nome))
+    pos.sort()
+    if not pos or pos[0][2] != "SELECT" or not any(p[2] == "FROM" for p in pos):
+        raise ValueError("O SQL precisa começar com SELECT e ter FROM.")
+    if re.search(r"\b(?:UNION|INTERSECT|EXCEPT|WITH)\b", masc, re.I):
+        raise ValueError("O diagrama não representa UNION, WITH, INTERSECT ou EXCEPT.")
+    cl = {}
+    for i, (ini, fim, nome) in enumerate(pos):
+        cl[nome] = texto[fim:pos[i + 1][0] if i + 1 < len(pos) else len(texto)].strip()
+    sel = cl.get("SELECT", "")
+    if re.match(r"DISTINCT\b", sel, re.I): res["distinto"] = True; sel = sel[8:].strip()
+    itens, _ = _sql_dividir(sel, r",")
+    for it in itens:
+        if it == "*": res["todos"] = True; continue
+        if re.fullmatch(r"COUNT\(\s*\*\s*\)(?:\s+AS\s+" + _SQL_ID + r")?", it, re.I): res["agrupar"] = True; continue
+        m = re.fullmatch(_SQL_REF + r"(?:\s+AS\s+" + _SQL_ID + r")?", it, re.I)
+        if m: res["selecao"].append((_sql_nome(m.group(1)), _sql_nome(m.group(2)))); continue
+        res["ignorados"].append(it)
+    juncoes, tipos_j = _sql_dividir(cl["FROM"], r"\b(?:(?:INNER|CROSS|LEFT(?:\s+OUTER)?|RIGHT(?:\s+OUTER)?|FULL(?:\s+OUTER)?)\s+)?JOIN\b|,")
+    m = re.fullmatch(rf"({_SQL_ID})(?:\s+(?:AS\s+)?({_SQL_ID}))?", juncoes[0], re.I)
+    if not m: raise ValueError(f"Não entendi a tabela do FROM: {juncoes[0]}")
+    res["tabelas"].append(_sql_nome(m.group(2) or m.group(1)))
+
+    def _par_igual(parte):
+        r = _SQL_REF
+        lado = rf"(?:trim\(\s*CAST\(\s*{r}\s+AS\s+VARCHAR\s*\)\s*\)|{r})"
+        m2 = re.fullmatch(rf"{lado}\s*=\s*{lado}", parte.strip(), re.I)
+        if not m2: return None
+        g = m2.groups()
+        a = (g[0], g[1]) if g[0] else (g[2], g[3])
+        b = (g[4], g[5]) if g[4] else (g[6], g[7])
+        return (_sql_nome(a[0]), _sql_nome(a[1])), (_sql_nome(b[0]), _sql_nome(b[1]))
+    for tipo_txt, seg in zip(tipos_j, juncoes[1:]):
+        m = re.fullmatch(rf"({_SQL_ID})(?:\s+(?:AS\s+)?(?!ON\b)({_SQL_ID}))?(?:\s+ON\s+(.*))?", seg, re.I | re.S)
+        if not m: raise ValueError(f"Não entendi a junção: {tipo_txt} {seg}")
+        al = _sql_nome(m.group(2) or m.group(1)); res["tabelas"].append(al)
+        tipo = ("CROSS" if tipo_txt.startswith("CROSS") or tipo_txt == "," else "LEFT" if tipo_txt.startswith("LEFT")
+                else "RIGHT" if tipo_txt.startswith("RIGHT") else "FULL" if tipo_txt.startswith("FULL") else "INNER")
+        if tipo == "CROSS": continue
+        if not m.group(3): res["ignorados"].append(f"{tipo_txt} {seg}"); continue
+        conds, seps = _sql_dividir_logico(m.group(3), so_and=True)
+        for cnd in conds:
+            par = _par_igual(cnd)
+            if not par: res["ignorados"].append(cnd); continue
+            (a1, c1), (b1, d1) = par
+            if a1.upper() == al.upper(): (a1, c1), (b1, d1) = (b1, d1), (a1, c1)
+            res["ligacoes"].append({"a": a1, "ca": c1, "b": b1, "cb": d1, "tipo": tipo})
+    onde = cl.get("WHERE", "")
+    if onde:
+        partes, seps = _sql_dividir_logico(onde)
+        if "OR" not in seps:
+            resto = []
+            for parte in partes:
+                par = _par_igual(_sql_tirar_parenteses(parte)) if not parte.startswith("(") or _sql_cond_simples(parte, tipos) is None else None
+                if par and par[0][0].upper() != par[1][0].upper():
+                    (a1, c1), (b1, d1) = par
+                    res["ligacoes"].append({"a": a1, "ca": c1, "b": b1, "cb": d1, "tipo": "INNER"})
+                else: resto.append(parte)
+            onde = " AND ".join(resto)
+        if onde.strip():
+            conds = _sql_condicoes(onde, tipos)
+            res["condicoes"] += conds if conds is not None else [{"alvo": "sql", "sql": _sql_tirar_parenteses(onde), "conector": "AND"}]
+    if cl.get("HAVING"):
+        conds = _sql_condicoes(cl["HAVING"], tipos, qtd=True)
+        res["condicoes"] += conds if conds is not None else [{"alvo": "qtd_sql", "sql": cl["HAVING"].strip(), "conector": "AND"}]
+        res["agrupar"] = True
+    if cl.get("LIMIT"):
+        m = re.fullmatch(r"(\d+)", cl["LIMIT"].strip())
+        if m: res["limite"] = m.group(1)
+        else: res["ignorados"].append("LIMIT " + cl["LIMIT"])
+    return res
 
 
 def _ler_dbf_tabela(caminho):
@@ -4693,6 +6170,106 @@ def _resolver_descricoes_cnv(descs, spec):
         if len(sub) == 1: usar(sub); continue
         faltando.append(t0)
     return list(dict.fromkeys(rotulos)), codigos, faltando
+
+
+def _largura_cnv_item(item):
+    if not item or not item.get("cnv") or not _cnv_existe(item["cnv"]): return None
+    cnv = ler_cnv(item["cnv"])
+    if not cnv or cnv.get("faixas"): return None
+    return (cnv.get("largura_chave") if cnv.get("dbf") else cnv.get("n_chars")) or None
+
+
+def _campos_continuacao(item, campos):
+    if not item or not item.get("coluna") or not campos: return []
+    largura = _largura_cnv_item(item)
+    if not largura: return []
+    nomes = [str(c["nome"]).upper() for c in campos]
+    try: i = nomes.index(str(item["coluna"]).upper())
+    except ValueError: return []
+    precisa = (int(item.get("pos", 1) or 1) - 1) + int(largura)
+    tem = int(campos[i]["tam"] or 0)
+    if precisa <= tem: return []
+    extras = []
+    for c in campos[i + 1:]:
+        extras.append(c); tem += int(c["tam"] or 0)
+        if tem >= precisa: break
+    return extras
+
+
+def _texto_bruto_campo(s, campo):
+    tam = int(campo.get("tam") or 0); dec = int(campo.get("dec") or 0)
+    numerico = str(campo.get("tipo", "C")).upper() in _TIPOS_NUMERICOS_DBF
+    if pd.api.types.is_datetime64_any_dtype(s):
+        t = s.dt.strftime("%Y%m%d")
+    elif pd.api.types.is_bool_dtype(s):
+        t = s.map({True: "T", False: "F"})
+    elif pd.api.types.is_numeric_dtype(s):
+        if dec > 0: t = s.map(lambda v: "" if pd.isna(v) else f"{float(v):.{dec}f}")
+        else: t = s.map(lambda v: "" if pd.isna(v) else str(int(v)))
+    else:
+        t = s.astype(object).map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
+                                 else (v.strftime("%Y%m%d") if hasattr(v, "strftime") else str(v)))
+    t = t.fillna("").astype(str)
+    t = t.str.rjust(tam) if numerico else t.str.ljust(tam)
+    return t.str.slice(0, tam)
+
+
+def _compor_bruto(df, campos):
+    total = None
+    for c in campos:
+        col = next((x for x in df.columns if str(x).upper() == str(c["nome"]).upper()), None)
+        parte = (_texto_bruto_campo(df[col], c) if col is not None
+                 else pd.Series(" " * int(c.get("tam") or 0), index=df.index))
+        total = parte if total is None else total + parte
+    return total
+
+
+def _campos_dos_dbcs(dbcs):
+    for d in dbcs or []:
+        try:
+            if os.path.exists(d): return _ler_cabecalho_dbf(d)["campos"]
+        except Exception: continue
+    return None
+
+
+def _chave_continuacao(item):
+    return (str(item.get("coluna", "")).upper(), int(item.get("pos", 1) or 1), item.get("cnv"))
+
+
+def _mapa_continuacoes(itens, dbcs):
+    itens = [i for i in itens or [] if i and i.get("coluna")]
+    if not itens: return {}
+    campos = _campos_dos_dbcs(dbcs)
+    if not campos: return {}
+    mapa = {}
+    for item in itens:
+        k = _chave_continuacao(item)
+        if k in mapa: continue
+        base = next((c for c in campos if str(c["nome"]).upper() == str(item["coluna"]).upper()), None)
+        if base is None: continue
+        extras = _campos_continuacao(item, campos)
+        if extras:
+            mapa[k] = (f"{item['coluna']}+{'+'.join(c['nome'] for c in extras)}", [base] + extras)
+        elif (int(item.get("pos", 1) or 1) > 1 and str(base.get("tipo", "C")).upper() in _TIPOS_NUMERICOS_DBF
+              and _largura_cnv_item(item)):
+            mapa[k] = (f"{item['coluna']}@registro", [base])
+    return mapa
+
+
+def _colunas_continuacoes(mapa):
+    return [c["nome"] for _n, cs in (mapa or {}).values() for c in cs]
+
+
+def _item_efetivo(item, mapa):
+    if not item or not mapa: return item
+    k = _chave_continuacao(item)
+    return dict(item, coluna=mapa[k][0]) if k in mapa else item
+
+
+def _montar_continuacoes(df, mapa):
+    if not mapa or df is None: return df
+    novas = {n: _compor_bruto(df, cs) for n, cs in mapa.values() if n not in df.columns}
+    return df.assign(**novas) if novas else df
 
 
 def _converter_serie(serie, item):
@@ -5153,6 +6730,7 @@ def _reunir_rotulos(pecas, rotulos):
 
 
 SQL_LOG_FILE = os.path.join(PASTA_CONFIGS, "TabWon_logs_sql.log")
+ANALISES_FILE = os.path.join(PASTA_CONFIGS, "TabWon_analises.json")
 
 SQL_LIMITE_TELA = 10000
 SQL_AGREGACOES = ["", "SOMA", "CONTAGEM", "CONTAGEM DISTINTA", "MÉDIA", "MÍNIMO", "MÁXIMO"]
@@ -5214,6 +6792,19 @@ def _validar_sql_leitura(sql):
     if re.search(r"\bFROM\s+''", alto):
         return False, "Ler arquivos diretamente pelo caminho não é permitido: use as tabelas dos DBCs."
     return True, ""
+
+
+def _sql_sintaxe_ok(sql):
+    try: con = duckdb.connect()
+    except Exception: return True
+    try:
+        con.extract_statements(sql)
+        return True
+    except Exception as ex:
+        return "parser" not in type(ex).__name__.lower()
+    finally:
+        try: con.close()
+        except Exception: pass
 
 
 def _sql_sem_ponto_virgula(sql):
@@ -5757,6 +7348,40 @@ def _gravar_sql_salvos(itens):
 PREFIXO_SQL = "Q ▶ "
 
 
+def _ler_analises():
+    try:
+        with open(ANALISES_FILE, "r", encoding="utf-8") as f: dados = json.load(f)
+        return [a for a in (dados.get("analises", []) if isinstance(dados, dict) else dados) if isinstance(a, dict) and a.get("nome")]
+    except Exception:
+        return []
+
+
+def _gravar_analises(itens):
+    os.makedirs(os.path.dirname(ANALISES_FILE), exist_ok=True)
+    tmp = f"{ANALISES_FILE}.{os.getpid()}.tmp"
+    with _TravaArquivo(ANALISES_FILE + ".lock"):
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"versao": 1, "analises": itens}, f, ensure_ascii=False, indent=1)
+        for _ in range(25):
+            try:
+                os.replace(tmp, ANALISES_FILE); return
+            except PermissionError:
+                time.sleep(0.2)
+        os.replace(tmp, ANALISES_FILE)
+
+
+def _analise_visivel(a, usuario=None):
+    return not a.get("privado") or _mesmo_usuario(a.get("privado"), usuario or _usuario_atual())
+
+
+def _alterar_analises(funcao):
+    with _TravaArquivo(ANALISES_FILE + ".alt.lock"):
+        itens = _ler_analises()
+        novos = funcao(list(itens))
+        if novos is not None: _gravar_analises(novos)
+        return novos if novos is not None else itens
+
+
 def _texto_consulta_sql(sql, tabelas, modelo=None):
     linhas_sql = [("-- " + l if re.fullmatch(r"\s*-{6,}\s*", l) else l) for l in _sql_sem_ponto_virgula(sql).splitlines()]
     partes = [f"TabWon versão {VERSAO}", "", "[SQL]", "Tabelas=" + json.dumps(tabelas or {}, ensure_ascii=False)]
@@ -5806,7 +7431,17 @@ def _pedir_nome(pai, titulo, rotulo, inicial=""):
     return res["v"]
 
 
-_ORG = {"identificadores": []}
+_ORG = {"identificadores": [], "recentes": 100, "privado": True}
+
+
+def _aplicar_cfg_org(cfg):
+    cfg = cfg or {}
+    _ORG["identificadores"] = list(cfg.get("organizacao", {}).get("identificadores", []))
+    try: _ORG["recentes"] = max(1, min(1000, int(cfg.get("consultas", {}).get("recentes", 100))))
+    except Exception: _ORG["recentes"] = 100
+    _ORG["privado"] = bool(cfg.get("consultas", {}).get("privado", True))
+
+
 LIMITE_NOME_CONSULTA = 30
 
 
@@ -5819,20 +7454,27 @@ def _montar_nome_consulta(ident, nome):
 
 def _separar_nome_consulta(completo):
     completo = str(completo or "")
-    for ident in sorted(_ORG["identificadores"], key=len, reverse=True):
+    for ident in sorted(set(_ORG["identificadores"]) | {IDENT_PARTICULAR}, key=len, reverse=True):
         pref = f"{ident} - "
         if completo.startswith(pref): return ident, completo[len(pref):]
     return "", completo
 
 
-def _campos_nome_consulta(pai, inicial="", fonte=("Arial", 11)):
+def _campos_nome_consulta(pai, inicial="", fonte=("Arial", 11), privado=False, permitir_privado=None,
+                          editar_nome=True, travar_privado=False, dica_privado=""):
     f = tk.Frame(pai, bg=COR_FUNDO)
-    idents = list(_ORG["identificadores"])
+    idents = [i_ for i_ in _ORG["identificadores"] if _normalizar_texto(i_) != _normalizar_texto(IDENT_PARTICULAR)]
+    if permitir_privado is None: permitir_privado = bool(_ORG.get("privado", True))
+    permitir_privado = bool(permitir_privado or privado)
     ident0, nome0 = _separar_nome_consulta(inicial)
+    if _normalizar_texto(ident0) == _normalizar_texto(IDENT_PARTICULAR): ident0 = ""
     var_id = tk.StringVar(value=(ident0 or (idents[0] if idents else "")))
     var_nome = tk.StringVar(value=nome0[:LIMITE_NOME_CONSULTA])
+    var_priv = tk.BooleanVar(value=bool(privado))
+    ultimo_id = {"v": var_id.get()}
+    cb = None
     col = 0
-    if idents:
+    if idents or permitir_privado:
         tk.Label(f, text="Identificador", font=(fonte[0], fonte[1], "bold"), bg=COR_FUNDO).grid(row=0, column=0, sticky="w")
         cb = ttk.Combobox(f, textvariable=var_id, values=idents, state="readonly", width=22, font=fonte)
         cb.grid(row=1, column=0, sticky="w", padx=(0, 8), ipady=2)
@@ -5846,19 +7488,47 @@ def _campos_nome_consulta(pai, inicial="", fonte=("Arial", 11)):
         if len(v) > LIMITE_NOME_CONSULTA: var_nome.set(v[:LIMITE_NOME_CONSULTA])
     var_nome.trace_add("write", _cortar)
     e.grid(row=1, column=col, sticky="w", ipady=3)
+    if not editar_nome: e.config(state="disabled")
+    linha_prev = 2
+    if permitir_privado:
+        ck = tk.Checkbutton(f, text="🔒 Salvar como privado (só você vê)", variable=var_priv, bg=COR_FUNDO,
+                            activebackground=COR_FUNDO, font=(fonte[0], max(9, fonte[1] - 1)))
+        ck.grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        _adicionar_tooltip(ck, dica_privado or "Privado: recebe o identificador Particular e só aparece para você.\n"
+                                               "Depois, em Gerenciar consultas → Editar, você pode publicá-lo\n"
+                                               "(escolhendo um identificador) ou compartilhar uma cópia com outro usuário.")
+        if travar_privado: ck.config(state="disabled")
+        linha_prev = 3
     prev = tk.Label(f, text="", font=(fonte[0], max(8, fonte[1] - 2)), bg=COR_FUNDO, fg="#555555")
-    prev.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+    prev.grid(row=linha_prev, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+    def _ident_efetivo():
+        return IDENT_PARTICULAR if var_priv.get() else (var_id.get() if idents else "")
+
+    def _alternar_priv(*_):
+        if cb is None: return
+        if var_priv.get():
+            if var_id.get() != IDENT_PARTICULAR: ultimo_id["v"] = var_id.get()
+            cb.config(values=[IDENT_PARTICULAR], state="disabled"); var_id.set(IDENT_PARTICULAR)
+        else:
+            cb.config(values=idents, state="readonly" if idents else "disabled")
+            var_id.set(ultimo_id["v"] if ultimo_id["v"] in idents else (idents[0] if idents else ""))
+
     def _atualizar(*_):
-        n = _montar_nome_consulta(var_id.get(), var_nome.get())
+        n = _montar_nome_consulta(_ident_efetivo(), var_nome.get())
         prev.config(text=(f"Vai aparecer como:  {n}" if n else ""))
-    var_id.trace_add("write", _atualizar); var_nome.trace_add("write", _atualizar); _atualizar()
-    f.obter = lambda: _montar_nome_consulta(var_id.get(), var_nome.get())
+    var_priv.trace_add("write", _alternar_priv)
+    var_id.trace_add("write", _atualizar); var_nome.trace_add("write", _atualizar); var_priv.trace_add("write", _atualizar)
+    _alternar_priv(); _atualizar()
+    f.obter = lambda: _montar_nome_consulta(_ident_efetivo(), var_nome.get())
+    f.privado = lambda: bool(var_priv.get())
+    f.var_privado = var_priv; f.var_ident = var_id; f.var_nome = var_nome
     f.entrada = e
     return f
 
 
-def _pedir_nome_consulta(pai, titulo, inicial=""):
-    res = {"v": None}
+def _pedir_nome_consulta(pai, titulo, inicial="", retornar_privado=False):
+    res = {"v": None, "p": False}
     j = tk.Toplevel(pai, bg=COR_FUNDO); j.title(titulo); j.transient(pai)
     try: j.grab_set()
     except Exception: pass
@@ -5869,7 +7539,7 @@ def _pedir_nome_consulta(pai, titulo, inicial=""):
         v = campos.obter()
         if not v:
             messagebox.showwarning(titulo, "Digite um nome.", parent=j); return
-        res["v"] = v; j.destroy()
+        res["v"] = v; res["p"] = campos.privado(); j.destroy()
     campos.entrada.bind("<Return>", ok); j.bind("<Escape>", lambda _: j.destroy())
     fb = tk.Frame(j, bg=COR_FUNDO); fb.pack(pady=14)
     tk.Button(fb, text="Cancelar", command=j.destroy, bg="#9E9E9E", fg="white", font=("Arial", 10), width=12).pack(side="left", padx=6)
@@ -5877,6 +7547,89 @@ def _pedir_nome_consulta(pai, titulo, inicial=""):
     centralizar(j, pai)
     try: j.after_idle(lambda: (campos.entrada.focus_force(), campos.entrada.icursor(tk.END)))
     except Exception: pass
+    j.wait_window()
+    if retornar_privado: return res["v"], res["p"]
+    return res["v"]
+
+
+def _nome_livre(nome, ocupados):
+    ocupados = {_normalizar_texto(x) for x in ocupados}
+    if _normalizar_texto(nome) not in ocupados: return nome
+    ident, base = _separar_nome_consulta(nome)
+    for n in range(2, 1000):
+        suf = f" ({n})"
+        cand = _montar_nome_consulta(ident, base[:max(1, LIMITE_NOME_CONSULTA - len(suf))].rstrip() + suf)
+        if _normalizar_texto(cand) not in ocupados: return cand
+    return nome
+
+
+def _compartilhar_consulta(bloco, usuarios):
+    nome = _nome_privado(_meta_consulta(bloco)["nome"])
+    with _TravaConsultas(LOG_FILE):
+        _backup_consultas()
+        existentes = _ler_blocos_consultas()
+        novos = []
+        for u in usuarios:
+            ocupados = [_meta_consulta(b)["nome"] for b in existentes + novos
+                        if _mesmo_usuario(_meta_consulta(b)["privado"], u) or not _meta_consulta(b)["privado"]]
+            nm = _nome_livre(nome, ocupados)
+            novos.append(_remontar_consulta(bloco, nome=nm, privado=True, dono=u, criador=_usuario_atual()))
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            for b in novos: f.write(b.strip() + "\n------\n")
+    return len(novos)
+
+
+def _escolher_usuarios(pai, titulo, texto, usuarios, multiplos=True):
+    res = {"v": None}
+    j = tk.Toplevel(pai, bg=COR_FUNDO); j.title(titulo); j.transient(pai)
+    try: j.grab_set()
+    except Exception: pass
+    tk.Label(j, text=titulo, font=("Arial", 12, "bold"), bg=COR_FUNDO, fg="#1976D2").pack(anchor="w", padx=20, pady=(14, 4))
+    tk.Label(j, text=texto, font=("Arial", 9), bg=COR_FUNDO, fg="#555555", justify="left").pack(anchor="w", padx=20)
+    fl = tk.Frame(j, bg=COR_FUNDO); fl.pack(fill="both", expand=True, padx=20, pady=8)
+    sb = tk.Scrollbar(fl); sb.pack(side="right", fill="y")
+    lb = tk.Listbox(fl, selectmode="extended" if multiplos else "browse", font=("Arial", 10), height=10, width=46,
+                    yscrollcommand=sb.set, exportselection=False)
+    lb.pack(side="left", fill="both", expand=True); sb.config(command=lb.yview)
+    for us, nome in usuarios: lb.insert(tk.END, _rotulo_usuario(us, nome))
+    if multiplos:
+        tk.Label(j, text="Ctrl + clique escolhe vários.", font=("Arial", 8), bg=COR_FUNDO, fg="#757575").pack(anchor="w", padx=20)
+
+    def ok(_=None):
+        s = lb.curselection()
+        if not s:
+            messagebox.showwarning(titulo, "Escolha pelo menos um usuário.", parent=j); return
+        res["v"] = [usuarios[i][0] for i in s]; j.destroy()
+    lb.bind("<Double-Button-1>", ok); lb.bind("<Return>", ok); j.bind("<Escape>", lambda _: j.destroy())
+    fb = tk.Frame(j, bg=COR_FUNDO); fb.pack(pady=(4, 14))
+    tk.Button(fb, text="Cancelar", command=j.destroy, bg="#9E9E9E", fg="white", font=("Arial", 10), width=12).pack(side="left", padx=6)
+    tk.Button(fb, text="✓ OK", command=ok, bg="#4CAF50", fg="white", font=("Arial", 10, "bold"), width=12).pack(side="left", padx=6)
+    centralizar(j, pai)
+    try: j.after_idle(lambda: (lb.focus_force(), lb.selection_set(0) if lb.size() == 1 else None))
+    except Exception: pass
+    j.wait_window()
+    return res["v"]
+
+
+def _escolher_identificador(pai, titulo, texto, idents):
+    if not idents:
+        return "" if messagebox.askyesno(titulo, "Não há identificadores configurados: o item fica sem identificador.\n"
+                                                 "Continuar?", parent=pai) else None
+    res = {"v": None}
+    j = tk.Toplevel(pai, bg=COR_FUNDO); j.title(titulo); j.transient(pai)
+    try: j.grab_set()
+    except Exception: pass
+    tk.Label(j, text=texto, font=("Arial", 10, "bold"), bg=COR_FUNDO).pack(anchor="w", padx=20, pady=(16, 6))
+    cb = ttk.Combobox(j, values=idents, state="readonly", width=30, font=("Arial", 10)); cb.set(idents[0])
+    cb.pack(anchor="w", padx=20)
+
+    def ok(_=None):
+        res["v"] = cb.get(); j.destroy()
+    j.bind("<Return>", ok); j.bind("<Escape>", lambda _: j.destroy())
+    fb = tk.Frame(j, bg=COR_FUNDO); fb.pack(pady=14)
+    tk.Button(fb, text="Cancelar", command=j.destroy, bg="#9E9E9E", fg="white", font=("Arial", 10), width=12).pack(side="left", padx=6)
+    tk.Button(fb, text="✓ OK", command=ok, bg="#4CAF50", fg="white", font=("Arial", 10, "bold"), width=12).pack(side="left", padx=6)
+    centralizar(j, pai)
     j.wait_window()
     return res["v"]
 
@@ -6675,12 +8428,25 @@ class _TravaArquivo:
         self.liberar()
 
 
+_MEMO_INFO_CACHE = {}
+_MEMO_PARQUET_OK = {}
+_MEMO_SCHEMA_PARQUET = {}
+
+
 def _info_cache(dbc_path):
     stat = os.stat(dbc_path)
     mtime, size = int(stat.st_mtime), stat.st_size
-    hash_rapido = _hash_rapido(dbc_path) or "nohash"
-    nome = f"{os.path.basename(dbc_path)}.{mtime}.{size}.{hash_rapido[:8]}.v2.parquet"
-    return nome, mtime, size, hash_rapido
+    chave = os.path.normcase(os.path.abspath(dbc_path))
+    marca = (stat.st_mtime_ns, size)
+    memo = _MEMO_INFO_CACHE.get(chave)
+    if memo and memo[0] == marca: return memo[1]
+    hash_rapido = _hash_rapido(dbc_path)
+    nome = f"{os.path.basename(dbc_path)}.{mtime}.{size}.{(hash_rapido or 'nohash')[:8]}.v2.parquet"
+    info = (nome, mtime, size, hash_rapido or "nohash")
+    if hash_rapido:
+        if len(_MEMO_INFO_CACHE) > 20000: _MEMO_INFO_CACHE.clear()
+        _MEMO_INFO_CACHE[chave] = (marca, info)
+    return info
 
 
 def _legivel(caminho):
@@ -6695,7 +8461,13 @@ def _cache_valido(dbc_path):
     except Exception: return None
     for pasta in (CACHE_DIR, CACHE_LOCAL):
         caminho = os.path.join(pasta, nome)
-        if os.path.exists(caminho) and _legivel(caminho): return caminho
+        try: st = os.stat(caminho)
+        except OSError: continue
+        marca = (st.st_mtime_ns, st.st_size)
+        if _MEMO_PARQUET_OK.get(caminho) == marca: return caminho
+        if _legivel(caminho):
+            _MEMO_PARQUET_OK[caminho] = marca
+            return caminho
     return None
 
 
@@ -6726,12 +8498,10 @@ def _guardar_local(parquet_gerado, info):
 
 def _registrar_no_index(dbc_path, info):
     nome, mtime, size, hash_rapido = info
-    with _CACHE_LOCK, _TravaArquivo(_TRAVA_INDEX):
-        index = _carregar_index()
-        index[dbc_path] = {"arquivo": nome, "mtime": mtime, "size": size,
-                           "hash_rapido": hash_rapido,
-                           "criado_em": time.strftime("%Y-%m-%d %H:%M:%S")}
-        _salvar_index(index)
+    parquet = os.path.join(CACHE_DIR, nome)
+    if not os.path.exists(parquet) and os.path.exists(os.path.join(CACHE_LOCAL, nome)):
+        parquet = os.path.join(CACHE_LOCAL, nome)
+    _registrar_varios_no_index([(dbc_path, info, parquet)])
     if time.time() - _LIMPEZA_ORFAOS["ultima"] > 600:
         _LIMPEZA_ORFAOS["ultima"] = time.time()
         try: _limpar_orfaos()
@@ -6767,11 +8537,16 @@ def _guardar_no_cache(dbc_path, parquet_gerado, info):
 
 def _colunas_existentes(parquet_path, colunas):
     if not colunas: return None
-    try:
-        import pyarrow.parquet as _pq
-        nomes = _pq.read_schema(parquet_path).names
-    except Exception:
-        return None
+    chave = (parquet_path, _MEMO_PARQUET_OK.get(parquet_path))
+    nomes = _MEMO_SCHEMA_PARQUET.get(chave) if chave[1] else None
+    if nomes is None:
+        try:
+            import pyarrow.parquet as _pq
+            nomes = _pq.read_schema(parquet_path).names
+        except Exception:
+            return None
+        if len(_MEMO_SCHEMA_PARQUET) > 20000: _MEMO_SCHEMA_PARQUET.clear()
+        if chave[1]: _MEMO_SCHEMA_PARQUET[chave] = nomes
     pedidas = set(colunas)
     sel = [c for c in nomes if c in pedidas]
     return sel or None
@@ -6838,13 +8613,33 @@ def _converter_lotes(dbcs, infos, cancelado=None):
     return erros
 
 
+def _garantir_no_index(validos):
+    if not validos: return
+    try:
+        if _MEMO_NO_INDEX["chaves"] is None:
+            _MEMO_NO_INDEX["chaves"] = set(_index_por_caminho(_carregar_index()))
+        faltam = []
+        for d, caminho in validos:
+            k = os.path.normcase(os.path.normpath(d))
+            if k in _MEMO_NO_INDEX["chaves"]: continue
+            faltam.append((d, _info_cache(d), caminho))
+        if faltam:
+            _registrar_varios_no_index(faltam)
+            _MEMO_NO_INDEX["chaves"].update(os.path.normcase(os.path.normpath(d)) for d, _i, _c in faltam)
+    except Exception as ex:
+        _log(f"Não foi possível registrar Parquet existentes no índice: {ex}")
+
+
 def _converter_para_cache(dbcs, cancelado=None, ao_iniciar=None):
     if not os.path.exists(CONVERSOR_EXE): return {}
-    infos = {}
+    infos = {}; validos = []
     for d in dict.fromkeys(dbcs):
-        if not os.path.exists(d) or _cache_valido(d): continue
+        if not os.path.exists(d): continue
+        caminho = _cache_valido(d)
+        if caminho: validos.append((d, caminho)); continue
         try: infos[d] = _info_cache(d)
         except Exception: continue
+    _garantir_no_index(validos)
     if not infos: return {}
     if ao_iniciar:
         try: ao_iniciar(len(infos))
@@ -7150,6 +8945,40 @@ def _conversor_tem_dbf():
 def _conversor_tem_teste():
     info = _info_conversor()
     return "--testar" in info["ajuda"] or (info["versao"] or (0, 0))[:2] >= (2, 2)
+
+
+def _conferir_parquet(dbc_path, registros=None):
+    res = {"estado": "ok", "caminho": None, "registros": None}
+    try: caminho = _cache_valido(dbc_path)
+    except Exception: caminho = None
+    if not caminho:
+        try: entrada = _index_por_caminho(_carregar_index()).get(os.path.normcase(os.path.normpath(dbc_path)))
+        except Exception: entrada = None
+        antigo = (entrada or {}).get("arquivo")
+        if antigo and any(os.path.exists(os.path.join(p_, antigo)) for p_ in (CACHE_DIR, CACHE_LOCAL)):
+            res["estado"] = "diferente"
+        else: res["estado"] = "falta"
+        return res
+    res["caminho"] = caminho
+    try:
+        import pyarrow.parquet as _pq
+        res["registros"] = int(_pq.read_metadata(caminho).num_rows)
+    except Exception:
+        res["estado"] = "ilegivel"; return res
+    if registros is not None and res["registros"] != int(registros): res["estado"] = "registros"
+    if res["estado"] == "ok": _garantir_no_index([(dbc_path, caminho)])
+    return res
+
+
+def _descartar_parquet(dbc_path):
+    try: caminho = _cache_valido(dbc_path)
+    except Exception: caminho = None
+    for p_ in [caminho] if caminho else []:
+        _MEMO_PARQUET_OK.pop(p_, None)
+        try: os.remove(p_)
+        except OSError: pass
+    chave = os.path.normcase(os.path.abspath(dbc_path))
+    _MEMO_INFO_CACHE.pop(chave, None)
 
 
 def _testar_dbc(caminho, cancelado=None, ao_progresso=None):
@@ -8054,7 +9883,7 @@ class TabWonApp:
         else:
             _definir_pasta_tabwin(_pasta_cfg_tw)
         self._prefs = _ler_prefs_usuario()
-        _ORG["identificadores"] = list(self._cfg.get("organizacao", {}).get("identificadores", []))
+        _aplicar_cfg_org(self._cfg)
         _definir_tema(self._prefs.get("paleta") or self._cfg["cores"]["corpadrao"],
                       self._prefs.get("modo") or self._cfg["cores"]["modopadrao"])
         _i18n_definir(_idioma_efetivo(self._cfg, self._prefs))
@@ -8162,12 +9991,11 @@ class TabWonApp:
         try:
             self.root.bind_all("<Control-z>", lambda e: self.desfazer())
             self.root.bind_all("<Control-y>", lambda e: self.refazer())
-            self.root.bind_all("<Control-f>", lambda e: self.abrir_busca()
-                               if self.df_resultado is not None and getattr(self, "tree", None) is not None else None)
+            self.root.bind_all("<Control-f>", lambda e: self.abrir_busca() if self._tela_resultado_ativa() else None)
         except Exception: pass
         _aplicar_estilos_ttk(self.root)
         if not _TEMA["identidade"]: _retematizar(self.root)
-        for _p in (CACHE_DIR, PASTA_USUARIOS): _ocultar_pasta(_p)
+        _ocultar_pasta(PASTA_USUARIOS)
         self.setup_ui()
         self.carregar_defs()
         self.validar_botao_executar()
@@ -9262,8 +11090,13 @@ class TabWonApp:
                               "-selectbackground", sel, "-selectforeground", sel_txt)
                 for i, v in enumerate(valores):
                     cor = cor_item(i, v, valores)
+                    if isinstance(cor, tuple):
+                        combo.tk.call(lb, "itemconfigure", i, "-background", cor[0], "-foreground", cor[1],
+                                      "-selectbackground", cor[1], "-selectforeground", cor[0])
+                        continue
                     combo.tk.call(lb, "itemconfigure", i, "-background",
-                                  (cor if _TEMA["identidade"] else _traduzir_cor("f", cor)) if cor else fundo)
+                                  (cor if _TEMA["identidade"] else _traduzir_cor("f", cor)) if cor else fundo,
+                                  "-foreground", txt, "-selectbackground", sel, "-selectforeground", sel_txt)
             except Exception: pass
         combo.after_idle(_colorir)
 
@@ -9277,10 +11110,7 @@ class TabWonApp:
         if i == 0: return None
         entradas = getattr(self, "saved_logs_entries", None) or []
         if i - 1 >= len(entradas): return None
-        ident = _separar_nome_consulta(entradas[i - 1].get("nome", ""))[0]
-        idents = list(_ORG["identificadores"])
-        if not ident or ident not in idents: return None
-        return PALETA_PASTEL[idents.index(ident) % len(PALETA_PASTEL)]
+        return _cor_entrada_consulta(entradas[i - 1])
 
     def _atualizar_lista_defs(self):
         try:
@@ -11177,8 +13007,7 @@ class TabWonApp:
                 return
             if modo == "exportar":
                 try:
-                    if destino.lower().endswith(".csv"): res.to_csv(destino, sep=";", decimal=",", index=False, encoding="utf-8-sig")
-                    else: res.to_excel(destino, index=False)
+                    _gravar_df_arquivo(res, destino)
                     status(f"✔ {len(res):,} linha(s) exportadas para {os.path.basename(destino)}".replace(",", "."), "#2E7D32")
                 except Exception as ex:
                     messagebox.showerror("Exportar", str(ex), parent=top)
@@ -11250,7 +13079,8 @@ class TabWonApp:
 
         def _salvar_como_consulta():
             def _depois(usadas):
-                nome = _pedir_nome_consulta(top, "Salvar como consulta", est.get("consulta_nome") or "")
+                nome, priv = _pedir_nome_consulta(top, "Salvar como consulta", est.get("consulta_nome") or "",
+                                                  retornar_privado=True)
                 if not nome: return
                 sql = txt_sql.get("1.0", "end-1c").strip()
                 modelo = est.get("ultimo_modelo") if est.get("sql_modelo") and \
@@ -11261,11 +13091,11 @@ class TabWonApp:
                 try:
                     if k is not None:
                         if not messagebox.askyesno("Salvar como consulta", f"Já existe '{nome}'. Substituir?", parent=top): return
-                        entradas_[k]["texto"] = f"identificacao: {nome}\n{texto}"; entradas_[k]["nome"] = nome
+                        entradas_[k]["texto"] = _cabecalho_consulta(nome, priv) + texto; entradas_[k]["nome"] = nome
                         entradas_[k]["sql"] = True; entradas_[k]["super"] = False
                         self._salvar_logs_arquivo()
                     else:
-                        _anexar_consultas(f"identificacao: {nome}\n{texto}\n------\n")
+                        _anexar_consultas(_cabecalho_consulta(nome, priv) + f"{texto}\n------\n")
                         self.carregar_logs_salvos()
                 except Exception as ex:
                     messagebox.showerror("Salvar como consulta", str(ex), parent=top); return
@@ -11330,7 +13160,7 @@ class TabWonApp:
             _listar_hist()
 
         def _gravar_consulta_salva(texto_log, nome_sugerido, avisos):
-            nome = _pedir_nome_consulta(top, "Consulta salva", nome_sugerido)
+            nome, priv = _pedir_nome_consulta(top, "Consulta salva", nome_sugerido, retornar_privado=True)
             if not nome: return False
             nome = nome.strip()
             existentes = {_normalizar_texto(x["nome"]) for x in getattr(self, "saved_logs_entries", [])}
@@ -11339,7 +13169,7 @@ class TabWonApp:
                 self.saved_logs_entries = [x for x in self.saved_logs_entries if _normalizar_texto(x["nome"]) != _normalizar_texto(nome)]
                 self._salvar_logs_arquivo()
             try:
-                _anexar_consultas(f"identificacao: {nome}\n{texto_log}\n------\n")
+                _anexar_consultas(_cabecalho_consulta(nome, priv) + f"{texto_log}\n------\n")
                 self.carregar_logs_salvos()
             except Exception as ex:
                 messagebox.showerror("Consulta salva", str(ex), parent=top); return False
@@ -11508,13 +13338,12 @@ class TabWonApp:
         rodape = tk.Frame(top, bg=COR_FUNDO, padx=8, pady=6); rodape.pack(side="bottom", fill="x")
         pb = ttk.Progressbar(rodape, mode="determinate", length=260, maximum=1000)
         pb.pack(side="left")
+        btn_cancelar = tk.Button(rodape, text="✖ Cancelar", font=("Arial", 9, "bold"), bg="#F44336", fg="white",
+                                 state="disabled", cursor="hand2")
         lbl_status = tk.Label(rodape, text="", bg=COR_FUNDO, fg="#333333", font=("Arial", 9), anchor="w")
         lbl_status.pack(side="left", fill="x", expand=True, padx=8)
         btn_fechar = tk.Button(rodape, text="Fechar", font=("Arial", 9), width=10, cursor="hand2")
         btn_fechar.pack(side="right")
-        btn_cancelar = tk.Button(rodape, text="✖ Cancelar", font=("Arial", 9), bg="#F44336", fg="white",
-                                 state="disabled", cursor="hand2")
-        btn_cancelar.pack(side="right", padx=6)
         _adicionar_tooltip(btn_cancelar, "Interrompe a operação em andamento (o arquivo parcial é descartado)")
 
         meio = tk.Frame(top, bg=COR_FUNDO); meio.pack(fill="both", expand=True, padx=8, pady=4)
@@ -11581,10 +13410,17 @@ class TabWonApp:
         btn_del_dbf = _bt(fb_dbf, "🗑 Excluir", "Exclui definitivamente os DBF selecionados", "#F44336")
         btn_ren_dbc = _bt(fb_dbc, "✎ Renomear", "Renomeia o DBC selecionado respeitando o padrão de nome da pasta")
         btn_del_dbc = _bt(fb_dbc, "🗑 Excluir", "Exclui definitivamente os DBC selecionados", "#F44336")
-        btn_verificar = _bt(fb_dbc, "🔍 Verificar integridade", "Descompacta os DBC selecionados sem gravar nada e confere\n"
-                                                                "o CRC e o tamanho, mostrando o resultado de cada um", "#1976D2")
+        btn_verificar = _bt(fb_dbc, "🔍 Integridade", "Descompacta os DBC selecionados sem gravar nada e confere o CRC\n"
+                                                                "e o tamanho; confere também se o Parquet existe e corresponde\n"
+                                                                "ao DBC, com a opção de corrigir o Parquet", "#1976D2")
+        btn_parquet = tk.Button(fb_dbc, text="⚡ Parquet", font=("Arial", 9), cursor="hand2",
+                                bg="#6A1B9A", fg="white", state="disabled")
+        btn_parquet.pack(side="left", padx=(0, 4))
+        tt_parquet = Tooltip(btn_parquet, "Verificando quais DBC já têm Parquet. Os que já têm ficam com fundo verde na lista.")
+        tv_dbc.tag_configure("parquet", background="#E3F2E1")
+        est.update(sem_cache=None, com_cache=set(), geracao_cache=0, prog_cache=(0, 0), pct_parquet=None)
         acoes = [btn_atualizar, btn_para_dbc, btn_para_dbf, btn_importar, btn_ren_dbf, btn_copiar, btn_mover,
-                 btn_del_dbf, btn_ren_dbc, btn_del_dbc, btn_verificar, btn_corrigir, chk_crc]
+                 btn_del_dbf, btn_ren_dbc, btn_del_dbc, btn_verificar, btn_corrigir, chk_crc, btn_parquet]
 
         def _motor_txt():
             info = _info_conversor()
@@ -11669,8 +13505,11 @@ class TabWonApp:
             for c, t in TITULOS_COL.items():
                 tv.heading(c, text=t + ((" ▼" if desc else " ▲") if c == col else ""))
             total = 0; fora = 0
+            n_pq = 0
             for i, (nm, cam, tam, mt, pasta) in enumerate(lista):
                 tags = ["par" if i % 2 == 0 else "impar"]
+                if tipo == "dbc" and os.path.normcase(cam) in est["com_cache"]:
+                    tags = ["parquet"]; n_pq += 1
                 if _fora(pasta, nm):
                     tags.append("fora"); fora += 1
                 total += tam
@@ -11679,6 +13518,7 @@ class TabWonApp:
                                                       pasta), tags=tags)
             txt = f"{len(lista)} arquivo(s) · {_tam_legivel(total)}"
             if fora: txt += f" · {fora} fora do padrão de nome (em laranja)"
+            if n_pq: txt += f" · {n_pq} já com Parquet (fundo verde)"
             lbl.config(text=txt)
             mapa = {os.path.normcase(x): x for x in tv.get_children()}
             ok = [mapa[os.path.normcase(x)] for x in sel_ant if os.path.normcase(x) in mapa]
@@ -11712,7 +13552,134 @@ class TabWonApp:
             lbl_regra.config(text=_descr_regra())
             if not pastas and not est["ocupado"]:
                 lbl_status.config(text="Nenhuma pasta de dados encontrada nos DEFs.")
+            _checar_cache()
             _estado_botoes()
+
+        def _checar_cache():
+            est["geracao_cache"] += 1; g = est["geracao_cache"]
+            est["sem_cache"] = None
+            caminhos = [x[1] for x in est["linhas"]["dbc"]]
+            pastas_norm = {os.path.normcase(os.path.normpath(p)) for p in _pastas_sel()}
+            est["prog_cache"] = (0, len(caminhos))
+            if not caminhos or not os.path.exists(CONVERSOR_EXE):
+                est["sem_cache"] = []; est["com_cache"] = set(); return
+            res = {"k": 0}
+
+            def _verificar():
+                faltam = []; tem = set()
+                try: index = _carregar_index()
+                except Exception: index = {}
+                indice = _index_por_caminho(index)
+                listados = set()
+                for c in caminhos:
+                    if g != est["geracao_cache"] or est["fechar"]: return
+                    n = os.path.normcase(os.path.normpath(c)); listados.add(n)
+                    if n in indice: tem.add(os.path.normcase(c))
+                    else: faltam.append(c)
+                    res["k"] += 1
+                apagados = [k for k in index
+                            if os.path.normcase(os.path.normpath(os.path.dirname(k))) in pastas_norm
+                            and os.path.normcase(os.path.normpath(k)) not in listados]
+                if apagados:
+                    try:
+                        n_tirados = _remover_do_index(apagados)
+                        if n_tirados: _log(f"Índice do Parquet: {n_tirados} DBC apagado(s) retirado(s) do TabWon_Parquet.ini.")
+                    except Exception as ex: _log(f"Não foi possível atualizar o índice do Parquet: {ex}")
+                res["v"] = faltam; res["tem"] = tem
+            th = threading.Thread(target=_verificar, daemon=True); th.start()
+
+            def _aguardar():
+                try:
+                    if not top.winfo_exists(): return
+                except Exception: return
+                if g != est["geracao_cache"]: return
+                if th.is_alive():
+                    est["prog_cache"] = (res["k"], len(caminhos)); _estado_parquet()
+                    top.after(200, _aguardar); return
+                est["sem_cache"] = res.get("v", []); est["com_cache"] = res.get("tem", set())
+                _marcar_parquet()
+                _estado_botoes()
+            top.after(150, _aguardar)
+
+        def _marcar_parquet():
+            n_pq = 0
+            for i, iid in enumerate(tv_dbc.get_children()):
+                tags = [x for x in tv_dbc.item(iid, "tags") if x not in ("parquet", "par", "impar")]
+                if os.path.normcase(iid) in est["com_cache"]:
+                    tags.insert(0, "parquet"); n_pq += 1
+                else: tags.insert(0, "par" if i % 2 == 0 else "impar")
+                tv_dbc.item(iid, tags=tags)
+            txt = re.sub(r" · \d+ já com Parquet \(fundo verde\)$", "", lbl_n_dbc.cget("text"))
+            lbl_n_dbc.config(text=txt + (f" · {n_pq} já com Parquet (fundo verde)" if n_pq else ""))
+
+        def _alvos_parquet():
+            sem = {os.path.normcase(c): c for c in (est["sem_cache"] or [])}
+            sel = list(tv_dbc.selection())
+            if sel: return [sem[os.path.normcase(x)] for x in sel if os.path.normcase(x) in sem], True, len(sel)
+            return list(sem.values()), False, 0
+
+        def _estado_parquet():
+            if not os.path.exists(CONVERSOR_EXE):
+                txt, dica, ok = "⚡ Parquet", "Requer o TabWonDBC.exe na pasta TabWon_configs.", False
+            elif est.get("pct_parquet") is not None:
+                txt = f"⚡ Parquet ({est['pct_parquet']}%)"
+                dica = "Gerando o Parquet dos DBC. Use ✖ Cancelar para interromper."
+                ok = False
+            elif est["sem_cache"] is None:
+                k, n = est["prog_cache"]
+                txt = f"⚡ Parquet ({int(100 * k / n)}%)" if n else "⚡ Parquet"
+                dica = ("Verificando quais DBC já têm Parquet. Os que já têm ficam com fundo verde na lista.\n"
+                        "Enquanto isso, as demais operações continuam disponíveis.")
+                ok = False
+            else:
+                alvos, por_sel, n_sel = _alvos_parquet()
+                if not est["sem_cache"]: por_sel = False
+                if por_sel and alvos:
+                    txt = "⚡ Parquet"
+                    dica = (f"Gera o Parquet dos {len(alvos)} DBC selecionados que ainda não têm.\n"
+                            "Sem seleção, o botão gera o de todos os DBC listados.")
+                    ok = True
+                elif por_sel:
+                    txt = "✔ Parquet"
+                    dica = "Os DBC selecionados já têm Parquet (fundo verde). Sem seleção, o botão considera todos."
+                    ok = False
+                elif alvos:
+                    txt = "⚡ Parquet"
+                    dica = (f"Gera o Parquet dos {len(alvos)} DBC listados que ainda não têm, deixando as próximas\n"
+                            f"tabulações mais rápidas para todos os usuários. Ficam na pasta TabWon_parquet,\n"
+                            f"ao lado do executável. Os DBC não são alterados.\n"
+                            "Para gerar só alguns, selecione-os antes na lista.")
+                    ok = True
+                else:
+                    txt = "✔ Parquet"
+                    dica = ("Todos os DBC listados já têm Parquet: as tabulações deles já são rápidas."
+                            if est["linhas"]["dbc"] else "Nenhum DBC listado.")
+                    ok = False
+            try:
+                btn_parquet.config(text=txt, state="normal" if ok and not est["ocupado"] else "disabled")
+                tt_parquet.texto = dica
+            except Exception: pass
+
+        def _parquet_todos():
+            alvos, por_sel, _n = _alvos_parquet()
+            faltam = [c for c in alvos if os.path.exists(c)]
+            if not faltam: return
+            total = 0
+            for c in faltam:
+                try: total += os.path.getsize(c)
+                except OSError: pass
+            if por_sel: pergunta = f"Gerar o Parquet de {len(faltam)} DBC selecionado(s) ({_tam_legivel(total)} compactados)?"
+            else: pergunta = f"Gerar o Parquet de {len(faltam)} DBC listado(s) ({_tam_legivel(total)} compactados)?"
+            if not messagebox.askyesno(
+                    "Gerar Parquet",
+                    f"{pergunta}\n\nOs arquivos ficam em:\n{CACHE_DIR}\n\n"
+                    "Depois disso, as tabulações que usarem esses DBC não precisam convertê-los de novo.\n"
+                    "A operação pode ser cancelada a qualquer momento.", parent=top):
+                return
+            n = max(1, min(8, (os.cpu_count() or 2) // 2, -(-len(faltam) // 10)))
+            est["pct_parquet"] = 0
+            _rodar([(faltam[i:i + n], None, "parquet") for i in range(0, len(faltam), n)], "Gerando Parquet")
+            if not est["ocupado"]: est["pct_parquet"] = None
 
         def _ajustar_colunas(_=None):
             for tv in (tv_dbf, tv_dbc):
@@ -11730,8 +13697,12 @@ class TabWonApp:
         def _estado_botoes(_=None):
             if est["ocupado"]:
                 for b in acoes: b.config(state="disabled")
-                btn_cancelar.config(state="normal"); return
+                btn_cancelar.config(state="normal")
+                if not btn_cancelar.winfo_manager(): btn_cancelar.pack(side="left", padx=(8, 0), after=pb)
+                return
             btn_cancelar.config(state="disabled")
+            if btn_cancelar.winfo_manager(): btn_cancelar.pack_forget()
+            _estado_parquet()
             nf = len(tv_dbf.selection()); nc = len(tv_dbc.selection())
             chk_crc.config(state="normal")
             n_fora = sum(1 for tv in (tv_dbf, tv_dbc) for x in tv.selection() if "fora" in tv.item(x, "tags"))
@@ -11876,6 +13847,7 @@ class TabWonApp:
         def _rodar(tarefas, rotulo):
             if not tarefas: return
             def _grande(t):
+                if not isinstance(t[0], str): return False
                 try: return os.path.getsize(t[0]) > 40 * 1024 * 1024
                 except Exception: return False
             sem_teste_forcado = False
@@ -11920,6 +13892,24 @@ class TabWonApp:
                 cancelado = False
                 for k, (o, d, op) in enumerate(tarefas):
                     if est["cancelar"]: cancelado = True; break
+                    if op == "parquet":
+                        feitos_antes = sum(len(x[0]) for x in tarefas[:k]); n_tot = sum(len(x[0]) for x in tarefas)
+                        fila.put(("etapa", f"{rotulo}: {feitos_antes + 1} a {feitos_antes + len(o)} de {n_tot} DBC"
+                                           f" ({', '.join(os.path.basename(x) for x in o[:3])}{'…' if len(o) > 3 else ''})"))
+                        fila.put(("prog", k, len(tarefas), 0.0, None))
+                        try:
+                            falhas = _converter_para_cache(list(o), cancelado=lambda: est["cancelar"]) or {}
+                        except Exception as ex_p:
+                            if est["cancelar"]: cancelado = True; break
+                            falhas = {x: str(ex_p) for x in o}
+                        motores.add("TabWonDBC")
+                        for x in o:
+                            if _cache_valido(x):
+                                com_cache.append(x); feitos.append(x)
+                            else:
+                                erros.append(f"{os.path.basename(x)}: {falhas.get(x) or 'o Parquet não foi gerado'}")
+                        if est["cancelar"]: cancelado = True; break
+                        continue
                     fila.put(("etapa", f"{rotulo} {k + 1}/{len(tarefas)}: {os.path.basename(o)}" + (f" → {d}" if d else "")))
 
                     def _prog(fr, n=None, k=k):
@@ -11948,6 +13938,8 @@ class TabWonApp:
                                     _log(f"Cache Parquet não gerado para {d}: {ex_c}")
                         elif op == "testar":
                             r = _testar_dbc(o, cancelado=lambda: est["cancelar"], ao_progresso=_prog)
+                            try: r["parquet"] = _conferir_parquet(o, r.get("registros") if r.get("ok") else None)
+                            except Exception as ex_pq: r["parquet"] = {"estado": "ilegivel", "erro": str(ex_pq)}
                             est.setdefault("resultados_teste", []).append((o, r))
                             motores.add(r.get("motor", ""))
                             continue
@@ -12014,12 +14006,16 @@ class TabWonApp:
                 else:
                     if str(pb.cget("mode")) != "determinate": pb.stop(); pb.config(mode="determinate")
                     pb.config(value=int(1000 * (k + fr) / max(1, tot)))
+                if est.get("pct_parquet") is not None:
+                    est["pct_parquet"] = int(100 * (k + (fr or 0)) / max(1, tot))
+                    try: btn_parquet.config(text=f"⚡ Parquet ({est['pct_parquet']}%)")
+                    except Exception: pass
             if fim:
                 _concluir(*fim[1:]); return
             top.after(150, _ouvir)
 
         def _concluir(feitos, erros, cancelado, motores):
-            est["ocupado"] = False
+            est["ocupado"] = False; est["pct_parquet"] = None
             try: pb.stop()
             except Exception: pass
             pb.config(mode="determinate", value=1000 if feitos and not cancelado else 0)
@@ -12034,7 +14030,8 @@ class TabWonApp:
                 crc_t = [m for m in motores if m.startswith("CRC")]
                 if ms: msg += f" (motor: {', '.join(ms)})"
                 if crc_t: msg += " · ✓ " + crc_t[0]
-            if cancelado: msg = f"Operação cancelada. {len(feitos)} arquivo(s) concluído(s) antes do cancelamento."
+            if cancelado: msg = (f"Operação cancelada: {len(feitos)} arquivo(s) concluído(s) antes do cancelamento; "
+                                 "nenhum arquivo parcial foi mantido.")
             if erros: msg += f" · {len(erros)} erro(s)"
             lbl_status.config(text=msg)
             res_t = est.pop("resultados_teste", None)
@@ -12047,9 +14044,11 @@ class TabWonApp:
                 if res_t: _mostrar_resultados(res_t)
                 return
             _listar(selecionar=feitos)
+            depois = est.pop("depois", None)
             if erros:
                 messagebox.showerror("Conversor DBF ⟺ DBC", "Não foi possível concluir:\n\n" + "\n".join(erros[:15])
                                      + ("\n…" if len(erros) > 15 else ""), parent=top)
+            if depois and not cancelado: top.after(200, depois)
 
         def _converter(para):
             tv = tv_dbf if para == "dbc" else tv_dbc
@@ -12189,35 +14188,88 @@ class TabWonApp:
                 partes.append(f"tamanho descompactado {r['bytes']:,} ≠ esperado {r['esperado']:,}".replace(",", "."))
             return "; ".join(partes)
 
+        def _texto_parquet(r):
+            pq_ = r.get("parquet") or {}
+            e = pq_.get("estado")
+            if e == "ok": return "✓ Confere"
+            if e == "falta": return "✗ Não existe"
+            if e == "diferente": return "✗ De outra versão do DBC"
+            if e == "registros":
+                return _t("✗ {1} registros (DBC: {2})").replace("{1}", f"{pq_.get('registros', 0):,}".replace(",", ".")).replace(
+                    "{2}", f"{r.get('registros') or 0:,}".replace(",", "."))
+            if e == "ilegivel": return "✗ Ilegível"
+            return ""
+
+        def _parquet_corrigivel(r):
+            return bool(r.get("ok")) and (r.get("parquet") or {}).get("estado") not in (None, "ok")
+
+        def _corrigir_parquet(dbcs, janela=None):
+            dbcs = [x for x in dbcs if os.path.exists(x)]
+            if not dbcs or est["ocupado"]: return
+            try:
+                if janela is not None and janela.winfo_exists(): janela.destroy()
+            except Exception: pass
+            for x in dbcs: _descartar_parquet(x)
+            est["depois"] = lambda: (_selecionar_dbcs(dbcs), _verificar())
+            n = max(1, min(8, (os.cpu_count() or 2) // 2, math.ceil(len(dbcs) / 10)))
+            grupos = [tuple(dbcs[i:i + n]) for i in range(0, len(dbcs), n)]
+            _rodar([(g_, None, "parquet") for g_ in grupos], "Corrigindo o Parquet")
+
+        def _selecionar_dbcs(dbcs):
+            alvo = [x for x in dbcs if tv_dbc.exists(x)]
+            if alvo:
+                tv_dbc.selection_set(alvo); tv_dbc.see(alvo[0])
+
         def _mostrar_resultados(resultados):
             d = tk.Toplevel(top); d.title("Verificação de integridade"); d.configure(bg=COR_FUNDO); d.transient(top)
-            d.geometry("980x420"); d.minsize(700, 260)
+            d.geometry("1060x440"); d.minsize(760, 280)
             n_ok = sum(1 for _, r in resultados if r["ok"])
             n_f = len(resultados) - n_ok
+            corrigir = [o for o, r in resultados if _parquet_corrigivel(r)]
+            n_pq_ok = sum(1 for _, r in resultados if (r.get("parquet") or {}).get("estado") == "ok")
             tk.Label(d, text="🔍 Verificação de integridade dos DBC", font=("Arial", 12, "bold"), bg=COR_CABECALHO,
                      fg="white", anchor="w", padx=10, pady=6).pack(fill="x")
-            tk.Label(d, text=(f"✓ {n_ok} íntegro(s)" + (f"    ✗ {n_f} com falha" if n_f else "")),
-                     bg=COR_FUNDO, fg=("#C62828" if n_f else "#2E7D32"), font=("Arial", 11, "bold"),
-                     anchor="w", padx=10, pady=6).pack(fill="x")
+            resumo = (_t("DBC: ✓ {1} íntegro(s)").replace("{1}", str(n_ok)) +
+                      (", ✗ " + _t("{1} com falha").replace("{1}", str(n_f)) if n_f else "") + "    " +
+                      _t("Parquet: ✓ {1} confere(m)").replace("{1}", str(n_pq_ok)) +
+                      (", ✗ " + _t("{1} para corrigir").replace("{1}", str(len(corrigir))) if corrigir else ""))
+            tk.Label(d, text=resumo, bg=COR_FUNDO, fg=("#C62828" if n_f or corrigir else "#2E7D32"),
+                     font=("Arial", 11, "bold"), anchor="w", padx=10, pady=6).pack(fill="x")
             fb = tk.Frame(d, bg=COR_FUNDO, padx=10, pady=8); fb.pack(side="bottom", fill="x")
             ft = tk.Frame(d, bg=COR_FUNDO, padx=10); ft.pack(fill="both", expand=True)
-            tvr = ttk.Treeview(ft, columns=("arq", "res", "reg", "det"), show="headings", height=10)
-            for c, t, w, anc, st in (("arq", "Arquivo", 200, "w", False), ("res", "Resultado", 110, "center", False),
-                                     ("reg", "Registros", 100, "e", False), ("det", "Detalhe", 480, "w", True)):
+            tvr = ttk.Treeview(ft, columns=("arq", "res", "reg", "pq", "det"), show="headings", height=10)
+            for c, t, w, anc, st in (("arq", "Arquivo", 190, "w", False), ("res", "DBC (CRC)", 100, "center", False),
+                                     ("reg", "Registros", 95, "e", False), ("pq", "Parquet", 200, "w", False),
+                                     ("det", "Detalhe", 420, "w", True)):
                 tvr.heading(c, text=t); tvr.column(c, width=w, anchor=anc, stretch=st)
             sy = tk.Scrollbar(ft, command=tvr.yview); tvr.configure(yscrollcommand=sy.set)
             sy.pack(side="right", fill="y"); tvr.pack(fill="both", expand=True)
             tvr.tag_configure("ok", foreground="#2E7D32"); tvr.tag_configure("falha", foreground="#C62828")
+            tvr.tag_configure("pq", foreground="#E65100")
             for o, r in resultados:
                 reg = f"{r['registros']:,}".replace(",", ".") if r.get("registros") is not None else ""
-                tvr.insert("", "end", values=(os.path.basename(o), "✓ Íntegro" if r["ok"] else "✗ Falha", reg,
-                                              _detalhe_teste(r)), tags=("ok" if r["ok"] else "falha",))
+                tag = "falha" if not r["ok"] else ("pq" if _parquet_corrigivel(r) else "ok")
+                tvr.insert("", "end", iid=o, values=(os.path.basename(o), "✓ Íntegro" if r["ok"] else "✗ Falha", reg,
+                                                     _texto_parquet(r) if r["ok"] else "", _detalhe_teste(r)),
+                           tags=(tag,))
             tk.Button(fb, text="Fechar", width=10, command=d.destroy).pack(side="right")
+            b_corr = None
+            if corrigir:
+                b_corr = tk.Button(fb, text=_t("🔧 Corrigir Parquet ({1})").replace("{1}", str(len(corrigir))),
+                                   font=("Arial", 9, "bold"), bg="#6A1B9A", fg="white", cursor="hand2",
+                                   command=lambda: _corrigir_parquet(corrigir, d))
+                b_corr.pack(side="right", padx=(0, 6))
+                _adicionar_tooltip(b_corr, "Cria o Parquet que falta ou refaz o que não corresponde ao DBC;\n"
+                                           "ao terminar, confere de novo os mesmos DBC. Os DBC não são alterados.")
             if n_f:
-                tk.Label(fb, text="Arquivos com falha devem ser baixados ou convertidos novamente.", bg=COR_FUNDO,
+                tk.Label(fb, text="DBC com falha devem ser baixados ou convertidos novamente.", bg=COR_FUNDO,
+                         fg="#555555", font=("Arial", 9)).pack(side="left")
+            elif corrigir:
+                tk.Label(fb, text="O Parquet é o cache usado na tabulação; corrigir não altera os DBC.", bg=COR_FUNDO,
                          fg="#555555", font=("Arial", 9)).pack(side="left")
             d.bind("<Escape>", lambda e: d.destroy())
             centralizar(d, top); d.grab_set()
+            d._api = {"tv": tvr, "corrigir": b_corr, "lista_corrigir": corrigir}
             top._ultimo_resultado = d
 
         def _verificar():
@@ -12337,6 +14389,7 @@ class TabWonApp:
         btn_del_dbc.config(command=lambda: _excluir(tv_dbc))
         btn_cancelar.config(command=_cancelar)
         btn_verificar.config(command=_verificar)
+        btn_parquet.config(command=_parquet_todos)
         btn_corrigir.config(command=_corrigir)
         btn_fechar.config(command=_fechar)
         for tv in (tv_dbf, tv_dbc):
@@ -12362,31 +14415,1970 @@ class TabWonApp:
                           "renomear": _renomear, "excluir": _excluir, "copiar_mover": _copiar_mover,
                           "importar": _importar, "status": lbl_status, "lbl_regra": lbl_regra, "motor": lbl_motor,
                           "rodar": _rodar, "pb": pb, "var_crc": var_crc, "verificar": _verificar,
-                          "corrigir": _corrigir, "btn_corrigir": btn_corrigir, "ordenar": _ordenar}
+                          "corrigir": _corrigir, "btn_corrigir": btn_corrigir, "ordenar": _ordenar,
+                          "btn_parquet": btn_parquet, "parquet_todos": _parquet_todos, "btn_cancelar": btn_cancelar,
+                          "btn_atualizar": btn_atualizar}
         return top
+
+    def abrir_estrutura_dbf(self, caminho=None):
+        ant = getattr(self, "_janela_estrutura", None)
+        try:
+            if ant is not None and ant.winfo_exists():
+                ant.deiconify(); ant.lift(); ant.focus_force()
+                if caminho: ant._api["abrir"](caminho)
+                return ant
+        except Exception: pass
+        top = tk.Toplevel(self.root, bg=COR_FUNDO); top.title("Estrutura DBF"); top.transient(self.root)
+        top.geometry("980x680"); top.minsize(760, 520)
+        self._janela_estrutura = top
+        est = {"arq": "", "campos": [], "info": None}
+        tk.Label(top, text="🧾 Estrutura DBF", font=("Arial", 13, "bold"), bg=COR_CABECALHO, fg="white",
+                 anchor="w", padx=10, pady=7).pack(fill="x")
+        barra = tk.Frame(top, bg=COR_FUNDO, padx=10, pady=8); barra.pack(fill="x")
+        tk.Label(barra, text="Arquivo:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
+        var_arq = tk.StringVar()
+        ent = tk.Entry(barra, textvariable=var_arq, font=("Arial", 10), state="readonly", readonlybackground="#FFFFFF")
+        ent.pack(side="left", fill="x", expand=True, padx=(6, 6), ipady=2)
+        b_abrir = tk.Button(barra, text="📁 Abrir DBF ou DBC…", font=("Arial", 9, "bold"), bg="#1976D2", fg="white",
+                            cursor="hand2")
+        b_abrir.pack(side="left")
+        _adicionar_tooltip(b_abrir, "Lê só o cabeçalho do arquivo: é rápido mesmo em arquivos grandes ou na rede.\n"
+                                    "Aceita DBF e DBC do DATASUS (o cabeçalho do DBC não é compactado).")
+        lbl_info = tk.Label(top, text="Abra um arquivo DBF ou DBC para ver os campos.", bg=COR_FUNDO, fg="#555555",
+                            font=("Arial", 9), anchor="w", padx=10, justify="left")
+        lbl_info.pack(fill="x")
+        pw = tk.PanedWindow(top, orient="vertical", bg=COR_FUNDO, sashwidth=6, sashrelief="flat")
+        pw.pack(fill="both", expand=True, padx=10, pady=(6, 4))
+        ft = tk.Frame(pw, bg=COR_FUNDO)
+        cols = ("n", "campo", "tipo", "tam", "dec", "pos", "sql")
+        tv = ttk.Treeview(ft, columns=cols, show="headings", selectmode="extended")
+        for c, tt, w, anc in (("n", "#", 45, "e"), ("campo", "Campo", 160, "w"), ("tipo", "Tipo", 190, "w"),
+                              ("tam", "Tamanho", 80, "e"), ("dec", "Decimais", 80, "e"), ("pos", "Posição", 80, "e"),
+                              ("sql", "Tipo SQL", 200, "w")):
+            tv.heading(c, text=tt); tv.column(c, width=w, anchor=anc, stretch=c in ("campo", "tipo", "sql"))
+        sy = tk.Scrollbar(ft, orient="vertical", command=tv.yview); tv.configure(yscrollcommand=sy.set)
+        sy.pack(side="right", fill="y"); tv.pack(side="left", fill="both", expand=True)
+        tv.tag_configure("par", background="#FFFFFF"); tv.tag_configure("impar", background="#F0F0F0")
+        pw.add(ft, minsize=150, stretch="always")
+        fs = tk.Frame(pw, bg=COR_FUNDO)
+        lin = tk.Frame(fs, bg=COR_FUNDO); lin.pack(fill="x", pady=(4, 4))
+        tk.Label(lin, text="CREATE TABLE  ·  Formato:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
+        cb_dia = ttk.Combobox(lin, values=_DIALETOS_SQL, state="readonly", width=20)
+        cb_dia.set(_DIALETOS_SQL[0])
+        _adicionar_tooltip(cb_dia, "SQL: tipos padrão, aceitos pela maioria dos bancos de dados.\n"
+                                   "Os demais usam os tipos próprios de cada banco.")
+        cb_dia.pack(side="left", padx=(6, 12))
+        tk.Label(lin, text="Tabela:", bg=COR_FUNDO, font=("Arial", 10)).pack(side="left")
+        var_tab = tk.StringVar()
+        ent_tab = tk.Entry(lin, textvariable=var_tab, width=24, font=("Consolas", 10))
+        ent_tab.pack(side="left", padx=(4, 0))
+        _adicionar_tooltip(ent_tab, "Nome da tabela no CREATE TABLE (padrão: nome do arquivo)")
+        txt = tk.Text(fs, height=9, font=("Consolas", 10), wrap="none", bg="#FFFFFF")
+        sxx = tk.Scrollbar(fs, orient="horizontal", command=txt.xview); syy = tk.Scrollbar(fs, orient="vertical", command=txt.yview)
+        txt.configure(xscrollcommand=sxx.set, yscrollcommand=syy.set)
+        sxx.pack(side="bottom", fill="x"); syy.pack(side="right", fill="y"); txt.pack(fill="both", expand=True)
+        pw.add(fs, minsize=120, stretch="always")
+        fb = tk.Frame(top, bg=COR_FUNDO, padx=10, pady=8); fb.pack(fill="x")
+        b_copiar = tk.Button(fb, text="📋 Copiar SQL", font=("Arial", 9, "bold"), bg="#4CAF50", fg="white", cursor="hand2")
+        b_copiar.pack(side="left")
+        b_salvar = tk.Button(fb, text="💾 Salvar .sql…", font=("Arial", 9, "bold"), bg="#1976D2", fg="white", cursor="hand2")
+        b_salvar.pack(side="left", padx=6)
+        b_campos = tk.Button(fb, text="📋 Copiar lista de campos", font=("Arial", 9), cursor="hand2")
+        b_campos.pack(side="left")
+        _adicionar_tooltip(b_campos, "Copia a tabela de campos (com títulos), separada por tabulação, para colar no Excel")
+        lbl_ok = tk.Label(fb, text="", bg=COR_FUNDO, fg="#2E7D32", font=("Arial", 9))
+        lbl_ok.pack(side="left", padx=10)
+        tk.Button(fb, text="Fechar", width=10, command=top.destroy).pack(side="right")
+
+        def _sql():
+            if not est["campos"]: return ""
+            return _sql_create_table(est["campos"], var_tab.get().strip() or os.path.splitext(os.path.basename(est["arq"]))[0],
+                                     cb_dia.get(), os.path.basename(est["arq"]))
+
+        def _redesenhar(*_):
+            dia = cb_dia.get()
+            for i, c in enumerate(est["campos"]):
+                iid = str(i)
+                if tv.exists(iid): tv.set(iid, "sql", _tipo_sql_dbf(c, dia))
+            txt.config(state="normal"); txt.delete("1.0", tk.END); txt.insert("1.0", _sql()); txt.config(state="disabled")
+            estado = "normal" if est["campos"] else "disabled"
+            for b in (b_copiar, b_salvar, b_campos): b.config(state=estado)
+
+        def _abrir(c=None):
+            if not c:
+                ini = os.path.dirname(est["arq"]) if est["arq"] else getattr(self, "_pasta_estrutura", "") or PASTA_TABWIN
+                c = filedialog.askopenfilename(parent=top, title="Abrir DBF ou DBC", initialdir=ini if os.path.isdir(ini) else None,
+                                               filetypes=[("DBF e DBC", "*.dbf *.DBF *.dbc *.DBC"), ("Todos", "*.*")])
+                if not c: return
+            try: info = _ler_cabecalho_dbf(c)
+            except Exception as ex:
+                messagebox.showerror("Estrutura DBF", f"Não foi possível ler o cabeçalho de\n{c}\n\n{ex}", parent=top)
+                return
+            self._pasta_estrutura = os.path.dirname(c)
+            est.update(arq=c, campos=info["campos"], info=info)
+            var_arq.set(c); var_tab.set(os.path.splitext(os.path.basename(c))[0])
+            tv.delete(*tv.get_children())
+            for i, cp_ in enumerate(info["campos"]):
+                nome_t = _TIPOS_DBF.get(cp_["tipo"].upper(), "Desconhecido")
+                tv.insert("", "end", iid=str(i), values=(i + 1, cp_["nome"], f"{_t(nome_t)} ({cp_['tipo']})", cp_["tam"],
+                                                         cp_["dec"] if cp_["tipo"].upper() in ("N", "F", "B", "Y") else "",
+                                                         cp_["pos"], ""), tags=("par" if i % 2 == 0 else "impar",))
+            try: tam = _tam_legivel(os.path.getsize(c))
+            except Exception: tam = "?"
+            partes = [f"{len(info['campos'])} campo(s)", f"{info['n_reg']:,} registro(s)".replace(",", "."),
+                      f"registro de {info['tam_reg']} bytes", f"arquivo de {tam}"]
+            if info["data"]: partes.append(f"atualizado em {info['data'].strftime('%d/%m/%Y')}")
+            partes.append(f"codificação {info['cp'] or 'não informada'}")
+            if os.path.splitext(c)[1].lower() == ".dbc": partes.append("DBC (dados compactados)")
+            lbl_info.config(text="   ·   ".join(_t(p_) for p_ in partes), fg="#333333")
+            lbl_ok.config(text="")
+            _redesenhar()
+
+        def _copiar(texto, msg):
+            try:
+                top.clipboard_clear(); top.clipboard_append(texto); top.update()
+                lbl_ok.config(text=msg)
+                top.after(3000, lambda: lbl_ok.winfo_exists() and lbl_ok.config(text=""))
+            except Exception: pass
+
+        def _salvar():
+            nome = (var_tab.get().strip() or "tabela") + ".sql"
+            ini = _pasta_downloads()
+            c = filedialog.asksaveasfilename(parent=top, title="Salvar CREATE TABLE", defaultextension=".sql",
+                                             initialfile=nome, initialdir=ini,
+                                             filetypes=[("Script SQL", "*.sql"), ("Texto", "*.txt")])
+            if not c: return
+            try:
+                with open(c, "w", encoding="utf-8", newline="\r\n") as f: f.write(_sql())
+                lbl_ok.config(text=f"✓ Salvo em {c}")
+            except Exception as ex:
+                messagebox.showerror("Estrutura DBF", f"Não foi possível salvar:\n{ex}", parent=top)
+
+        def _lista_campos():
+            linhas = ["#\tCampo\tTipo\tTamanho\tDecimais\tPosição\tTipo SQL"]
+            for i in tv.get_children(): linhas.append("\t".join(str(v) for v in tv.item(i, "values")))
+            _copiar("\n".join(linhas), f"✓ {len(linhas) - 1} campo(s) copiado(s)")
+
+        def _dialeto(_=None):
+            _redesenhar()
+        b_abrir.config(command=_abrir)
+        b_copiar.config(command=lambda: _copiar(_sql(), "✓ SQL copiado"))
+        b_salvar.config(command=_salvar)
+        b_campos.config(command=_lista_campos)
+        cb_dia.bind("<<ComboboxSelected>>", _dialeto)
+        var_tab.trace_add("write", lambda *_: _redesenhar())
+        top.bind("<Control-o>", lambda e: _abrir()); top.bind("<Escape>", lambda e: top.destroy())
+        _redesenhar()
+        centralizar(top, self.root)
+        top._api = {"abrir": _abrir, "sql": _sql, "tv": tv, "dialeto": cb_dia, "tabela": var_tab, "info": lbl_info,
+                    "copiar_campos": _lista_campos}
+        if caminho: _abrir(caminho)
+        return top
+
+    def abrir_analises_cruzadas(self):
+        import queue as _fila_mod
+        ant = getattr(self, "_janela_analises", None)
+        try:
+            if ant is not None and ant.winfo_exists():
+                ant.lift(); ant.focus_set(); return ant
+        except Exception: pass
+        COR_AREA = "#4A148C"
+        top = tk.Frame(self.root, bg=COR_FUNDO, highlightthickness=4, highlightbackground=COR_AREA,
+                       highlightcolor=COR_AREA)
+        top.place(x=0, y=0, relwidth=1, relheight=1); top.lift()
+        self._janela_analises = top
+        try:
+            for w_ in (getattr(self, "_janela_busca", None),):
+                if w_ is not None and w_.winfo_exists(): w_._api["fechar"]()
+        except Exception: pass
+        titulo_ant = self.root.title()
+        self.root.title(f"{titulo_ant} — Análises cruzadas")
+        atalhos_salvos = {}
+        for seq_ in self.root.bind_all():
+            if seq_ in ("<<PrevWindow>>", "<<NextWindow>>", "<Key-F10>", "<Alt-Key>"): continue
+            atalhos_salvos[seq_] = self.root.tk.call("bind", "all", seq_)
+            self.root.tk.call("bind", "all", seq_, "")
+        protocolo_ant = self.root.protocol("WM_DELETE_WINDOW")
+        permite_rede = bool((self._cfg or {}).get("analises", {}).get("rede", False))
+        pode_excluir = bool((self._cfg or {}).get("consultas", {}).get("excluir", True))
+        pode_privado = bool((self._cfg or {}).get("consultas", {}).get("privado", True))
+        est = {"pasta": "", "tabelas": [], "ligacoes": [], "ctx_id": None, "sql_manual": False, "rodando": False,
+               "cache_df": {}, "arrasto": None, "mover": None, "colunas": [], "linhas": [], "sujo": False,
+               "contextos": [], "gerando": False, "conds": [], "hist": [], "hist_pos": -1, "restaurando": False,
+               "hist_job": None}
+        fila = _fila_mod.Queue()
+        LARG_CAIXA = 230
+
+        cab = tk.Frame(top, bg=COR_AREA); cab.pack(fill="x")
+        b_casa = tk.Button(cab, text="🏠 Voltar ao TabWon", font=("Arial", 10, "bold"), bg="#FFFFFF", fg=COR_AREA,
+                           activebackground="#F3E5F5", activeforeground=COR_AREA, relief="flat", cursor="hand2",
+                           padx=10, pady=3)
+        b_casa.pack(side="left", padx=(8, 4), pady=6)
+        _adicionar_tooltip(b_casa, "Fecha as Análises cruzadas e volta à tela de tabulação do TabWon")
+        tk.Label(cab, text="🔀 ANÁLISES CRUZADAS", font=("Arial", 14, "bold"), bg=COR_AREA, fg="white",
+                 padx=10).pack(side="left")
+        sub_cab = tk.Label(top, text="Você está fora da tela de tabulação. Ligue campos de vários DBF arrastando um campo "
+                                     "até o campo correspondente de outra tabela. Somente leitura: nenhum arquivo é "
+                                     "alterado.", font=("Arial", 9), bg="#F3E5F5", fg=COR_AREA, anchor="w",
+                           justify="left", padx=10, pady=3)
+        sub_cab.pack(fill="x")
+        sub_cab.bind("<Configure>", lambda e: sub_cab.config(wraplength=max(300, e.width - 20)))
+
+        barra = tk.Frame(top, bg=COR_FUNDO, padx=8, pady=6); barra.pack(fill="x")
+        tk.Label(barra, text="Pasta:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
+        var_pasta = tk.StringVar()
+        f_pasta = tk.Frame(barra, width=230, height=26, bg=COR_FUNDO)
+        f_pasta.pack(side="left", padx=(4, 4)); f_pasta.pack_propagate(False)
+        ent_pasta = tk.Entry(f_pasta, textvariable=var_pasta, state="readonly", readonlybackground="#FFFFFF",
+                             font=("Arial", 10))
+        ent_pasta.pack(fill="both", expand=True)
+        var_pasta.trace_add("write", lambda *_: ent_pasta.after_idle(lambda: ent_pasta.xview_moveto(1.0)))
+        b_pasta = tk.Button(barra, text="📁 Escolher pasta…", font=("Arial", 9, "bold"), bg="#1976D2", fg="white",
+                            cursor="hand2")
+        b_pasta.pack(side="left")
+        _adicionar_tooltip(b_pasta, "Pasta com os arquivos DBF (e DBC) a cruzar" +
+                           ("" if permite_rede else "\nPastas da rede estão desativadas nas Configurações avançadas"))
+        tk.Label(barra, text="Análises salvas:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left", padx=(18, 0))
+        cb_ctx = ttk.Combobox(barra, state="readonly", width=26, font=("Arial", 10))
+        cb_ctx.pack(side="left", padx=(4, 4))
+        _adicionar_tooltip(cb_ctx, "Análises salvas (pasta + tabelas, ligações e campos). Escolha uma para abri-la.\n"
+                                   "As cores mostram o identificador; as privadas (Particular) têm fundo escuro\n"
+                                   "e aparecem só para quem as criou.")
+        b_salvar_ctx = tk.Button(barra, text="💾 Salvar", font=("Arial", 9, "bold"), bg="#4CAF50", fg="white",
+                                 cursor="hand2")
+        b_salvar_ctx.pack(side="left")
+        _adicionar_tooltip(b_salvar_ctx, "Salva a análise aberta (ou pede um nome, se for nova)")
+        mb_ctx = tk.Button(barra, text="🛠 Mais opções ▾", font=("Arial", 9, "bold"), bg="#607D8B", fg="white",
+                           cursor="hand2")
+        mb_ctx.pack(side="left", padx=(4, 0))
+        b_desfazer = tk.Button(barra, text="↶", font=("Arial", 11, "bold"), cursor="hand2", state="disabled", padx=4)
+        b_desfazer.pack(side="left", padx=(10, 0))
+        _adicionar_tooltip(b_desfazer, "Desfaz a última alteração do diagrama, do SQL ou das condições (Ctrl+Z)")
+        b_refazer = tk.Button(barra, text="↷", font=("Arial", 11, "bold"), cursor="hand2", state="disabled", padx=4)
+        b_refazer.pack(side="left", padx=(2, 0))
+        _adicionar_tooltip(b_refazer, "Refaz a alteração desfeita (Ctrl+Y)")
+        m_ctx = tk.Menu(top, tearoff=0, font=("Arial", 10))
+        lbl_ctx = tk.Label(barra, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9))
+
+        fbr = tk.Frame(top, bg=COR_FUNDO, padx=8); fbr.pack(side="bottom", fill="x", pady=(0, 6))
+        b_cp_res = tk.Button(fbr, text="📋 Copiar resultado", font=("Arial", 9, "bold"), bg="#78909C", fg="white",
+                             cursor="hand2", state="disabled")
+        b_cp_res.pack(side="left")
+        _adicionar_tooltip(b_cp_res, "Copia o resultado mostrado (com títulos), separado por tabulação, para colar no Excel")
+        b_salvar_res = tk.Button(fbr, text="💾 Salvar resultado ▾", font=("Arial", 9, "bold"), bg="#00897B", fg="white",
+                                 cursor="hand2", state="disabled")
+        b_salvar_res.pack(side="left", padx=4)
+        _adicionar_tooltip(b_salvar_res, "Executa de novo e grava o resultado completo. Escolha o formato:\n"
+                                         "Excel (.xlsx), CSV separado por ponto e vírgula ou texto (.txt)\n"
+                                         "com as colunas alinhadas por espaços.")
+        lbl_st = tk.Label(fbr, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9), anchor="w")
+        lbl_st.pack(side="left", padx=10, fill="x", expand=True)
+        b_voltar_rod = tk.Button(fbr, text="🏠 Voltar ao TabWon", font=("Arial", 9, "bold"), bg=COR_AREA, fg="white",
+                                 cursor="hand2", command=lambda: _fechar())
+        b_voltar_rod.pack(side="right")
+
+        vert = tk.PanedWindow(top, orient="vertical", bg=COR_FUNDO, sashwidth=6, sashrelief="flat")
+        vert.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+        horiz = tk.PanedWindow(vert, orient="horizontal", bg=COR_FUNDO, sashwidth=6, sashrelief="flat")
+        vert.add(horiz, minsize=220, height=330, stretch="always")
+
+        fl = tk.Frame(horiz, bg=COR_FUNDO)
+        horiz.add(fl, minsize=200, width=260, stretch="never")
+        tk.Label(fl, text="Arquivos da pasta", bg=COR_FUNDO, font=("Arial", 10, "bold"), fg=COR_CABECALHO,
+                 anchor="w").pack(fill="x")
+        var_filtro = tk.StringVar()
+        ent_f = tk.Entry(fl, textvariable=var_filtro, font=("Arial", 9))
+        ent_f.pack(fill="x", pady=(2, 4))
+        _adicionar_tooltip(ent_f, "Filtrar os arquivos pelo nome")
+        ft = tk.Frame(fl, bg=COR_FUNDO); ft.pack(fill="both", expand=True)
+        tv_arq = ttk.Treeview(ft, columns=("info",), show="tree", selectmode="browse")
+        tv_arq.column("#0", width=150, stretch=True); tv_arq.column("info", width=80, anchor="e", stretch=False)
+        sya = tk.Scrollbar(ft, command=tv_arq.yview); tv_arq.configure(yscrollcommand=sya.set)
+        sya.pack(side="right", fill="y"); tv_arq.pack(side="left", fill="both", expand=True)
+        tv_arq.tag_configure("campo", foreground="#555555")
+        b_add = tk.Button(fl, text="➕ Adicionar à área", font=("Arial", 9, "bold"), bg="#009688", fg="white",
+                          cursor="hand2")
+        b_add.pack(side="bottom", fill="x", pady=(4, 0), before=ft)
+        _adicionar_tooltip(b_add, "Coloca o arquivo selecionado na área de desenho (ou dê duplo clique nele).\n"
+                                  "O mesmo arquivo pode entrar mais de uma vez, com outro apelido.")
+        lbl_arq = tk.Label(fl, text="", bg=COR_FUNDO, fg="#757575", font=("Arial", 8), anchor="w", justify="left")
+        lbl_arq.pack(side="bottom", fill="x", before=b_add)
+
+        fc = tk.Frame(horiz, bg=COR_FUNDO)
+        horiz.add(fc, minsize=500, stretch="always")
+        cv = tk.Canvas(fc, bg="#F4F7FA", highlightthickness=1, highlightbackground="#CCCCCC")
+        sxc = tk.Scrollbar(fc, orient="horizontal", command=cv.xview)
+        syc = tk.Scrollbar(fc, orient="vertical", command=cv.yview)
+        cv.configure(xscrollcommand=sxc.set, yscrollcommand=syc.set, scrollregion=(0, 0, 1600, 900))
+        sxc.pack(side="bottom", fill="x"); syc.pack(side="right", fill="y"); cv.pack(fill="both", expand=True)
+
+        baixo = tk.Frame(vert, bg=COR_FUNDO)
+        vert.add(baixo, minsize=200, height=330, stretch="always")
+        COR_TOG_SQL, COR_TOG_SQL_HOVER = "#7E57C2", "#673AB7"
+        b_tog_sql = tk.Canvas(baixo, width=26, bg=COR_TOG_SQL, highlightthickness=0, cursor="hand2")
+        est_tog = {"aberto": False}
+
+        def _desenhar_tog_sql(_=None):
+            try:
+                b_tog_sql.delete("all")
+                h = b_tog_sql.winfo_height()
+                b_tog_sql.create_text(13, 14, text="▶" if est_tog["aberto"] else "◀", fill="white",
+                                      font=("Arial", 10, "bold"))
+                b_tog_sql.create_text(13, max(h // 2, 70), text="Ocultar SQL" if est_tog["aberto"] else "Mostrar SQL",
+                                      angle=90, fill="white", font=("Arial", 10, "bold"))
+            except Exception: pass
+        b_tog_sql.bind("<Configure>", _desenhar_tog_sql)
+        b_tog_sql.bind("<Enter>", lambda e: b_tog_sql.config(bg=COR_TOG_SQL_HOVER))
+        b_tog_sql.bind("<Leave>", lambda e: b_tog_sql.config(bg=COR_TOG_SQL))
+        b_tog_sql.pack(side="right", fill="y", padx=(4, 0), pady=(4, 0))
+        tt_tog_sql = Tooltip(b_tog_sql, "Mostrar SQL")
+        hz = tk.PanedWindow(baixo, orient="horizontal", bg=COR_FUNDO, sashwidth=6, sashrelief="flat")
+        hz.pack(side="left", fill="both", expand=True)
+        esq = tk.Frame(hz, bg=COR_FUNDO)
+        hz.add(esq, minsize=480, stretch="always")
+        fsql = esq
+        var_where = tk.StringVar(); var_qtd = tk.StringVar(); var_qtd_txt = tk.StringVar()
+        fbs = tk.Frame(esq, bg=COR_FUNDO); fbs.pack(fill="x", pady=(4, 0))
+        b_exec = tk.Button(fbs, text="▶ Executar (F5)", font=("Arial", 9, "bold"), bg="#4CAF50", fg="white", cursor="hand2")
+        b_exec.pack(side="left")
+        b_valid = tk.Button(fbs, text="✔ Validar", font=("Arial", 9, "bold"), bg="#607D8B", fg="white", cursor="hand2")
+        b_valid.pack(side="left", padx=4)
+        var_agr = tk.BooleanVar(value=False); var_dist = tk.BooleanVar(value=False)
+        fopc = tk.Frame(esq, bg=COR_FUNDO)
+        ck_agr = tk.Checkbutton(fopc, text="Contar por campos marcados", variable=var_agr, bg=COR_FUNDO,
+                                activebackground=COR_FUNDO, font=("Arial", 9))
+        ck_agr.pack(side="left", padx=(6, 0))
+        _adicionar_tooltip(ck_agr, "Agrupa pelos campos marcados e acrescenta a coluna QTD (GROUP BY com COUNT)")
+        ck_dist = tk.Checkbutton(fopc, text="Sem repetidos", variable=var_dist, bg=COR_FUNDO, activebackground=COR_FUNDO,
+                                 font=("Arial", 9))
+        ck_dist.pack(side="left", padx=(4, 0))
+        _adicionar_tooltip(ck_dist, "Mostra cada combinação de valores uma só vez (DISTINCT)")
+        tk.Label(fopc, text="Limite:", bg=COR_FUNDO, font=("Arial", 9)).pack(side="left", padx=(8, 2))
+        var_lim = tk.StringVar(value="0")
+        sp_lim = tk.Spinbox(fopc, from_=0, to=10000000, increment=100, textvariable=var_lim, width=7, font=("Arial", 9))
+        sp_lim.pack(side="left")
+        _adicionar_tooltip(sp_lim, "Quantidade máxima de linhas (0 = sem limite)")
+        fopc_b = tk.Frame(esq, bg=COR_FUNDO); fopc_b.pack(in_=fopc, side="left", padx=(8, 0))
+        b_lig = tk.Button(fopc_b, text="🔗 Uniões", font=("Arial", 9), cursor="hand2")
+        b_lig.pack(side="left")
+        _adicionar_tooltip(b_lig, "Lista as uniões (ligações) entre as tabelas: muda o tipo de junção ou exclui")
+        b_cond = tk.Button(fopc_b, text="▽ Condições", font=("Arial", 9), cursor="hand2")
+        b_cond.pack(side="left", padx=(4, 0))
+        cor_cond_normal = (b_cond.cget("bg"), b_cond.cget("fg"), b_cond.cget("activebackground"))
+        tt_cond = Tooltip(b_cond, "Abre as condições aplicadas: adicione, edite ou exclua. Cada condição usa\n"
+                                  "tabela, campo, condição (igual, diferente, maior, entre, contém, na lista, vazio…)\n"
+                                  "e valor, ou a quantidade de registros (QTD) quando a contagem está marcada.")
+        b_limpar_filtros = tk.Button(fopc_b, text="⊘", font=("Arial", 9), cursor="hand2", state="disabled", padx=2)
+        b_limpar_filtros.pack(side="left", padx=(4, 0))
+        _adicionar_tooltip(b_limpar_filtros, "Limpar filtros: remove todas as condições, as dos campos e as da\n"
+                                             "quantidade (QTD)")
+        est_lin = {"junto": None}
+
+        def _reacomodar(_=None):
+            try:
+                larg = esq.winfo_width()
+                botoes = b_exec.winfo_reqwidth() + b_valid.winfo_reqwidth()
+                largura_b = fopc_b.winfo_reqwidth() + 8
+                tudo = sum(w_.winfo_reqwidth() for w_ in fopc.winfo_children() if w_ is not fopc_b) + largura_b + 20
+            except Exception: return
+            modo = "junto" if larg >= botoes + tudo + 30 else ("abaixo" if larg >= tudo + 10 else "duas")
+            if modo == est_lin["junto"]: return
+            est_lin["junto"] = modo
+            fopc.pack_forget(); fopc_b.pack_forget()
+            if modo == "junto": fopc.pack(in_=fbs, side="left", padx=(2, 0))
+            else: fopc.pack(in_=esq, fill="x", pady=(2, 0), after=fbs)
+            if modo == "duas": fopc_b.pack(in_=esq, anchor="w", pady=(2, 0), after=fopc)
+            else: fopc_b.pack(in_=fopc, side="left", padx=(8, 0))
+        esq.bind("<Configure>", _reacomodar, add="+")
+        _reacomodar()
+        lbl_aviso = tk.Label(esq, text="", bg=COR_FUNDO, fg="#E65100", font=("Arial", 9), anchor="w", justify="left")
+        lbl_aviso.pack(fill="x")
+        lbl_aviso.bind("<Configure>", lambda e: lbl_aviso.config(wraplength=max(300, e.width - 10)))
+
+        fres = esq
+        fr2 = tk.Frame(esq, bg=COR_FUNDO); fr2.pack(fill="both", expand=True, pady=(4, 0))
+        tv_res = ttk.Treeview(fr2, show="headings", selectmode="extended")
+        syr = tk.Scrollbar(fr2, command=tv_res.yview); sxr = tk.Scrollbar(fr2, orient="horizontal", command=tv_res.xview)
+        tv_res.configure(yscrollcommand=syr.set, xscrollcommand=sxr.set)
+        sxr.pack(side="bottom", fill="x"); syr.pack(side="right", fill="y"); tv_res.pack(fill="both", expand=True)
+        tv_res.tag_configure("par", background="#FFFFFF"); tv_res.tag_configure("impar", background="#F0F0F0")
+
+        COR_AREA_SQL = "#F6F1FB"
+        fs2 = tk.Frame(hz, bg=COR_AREA_SQL, highlightthickness=2, highlightbackground="#CE93D8",
+                       highlightcolor="#CE93D8", padx=4, pady=2)
+        lin_sql = tk.Frame(fs2, bg=COR_AREA_SQL); lin_sql.pack(fill="x", pady=(2, 2))
+        tk.Label(lin_sql, text="SQL", bg=COR_AREA_SQL, fg="#6A1B9A", font=("Arial", 10, "bold")).pack(side="left",
+                                                                                                     padx=(0, 8))
+        b_cp_sql = tk.Button(lin_sql, text="📋 Copiar", font=("Arial", 9), cursor="hand2")
+        b_cp_sql.pack(side="left")
+        _adicionar_tooltip(b_cp_sql, "Copia o SQL para a área de transferência")
+        b_voltar_sql = tk.Button(lin_sql, text="⟲ Redefinir", font=("Arial", 9), cursor="hand2")
+        _adicionar_tooltip(b_voltar_sql, "Descarta a edição à mão e volta a gerar o SQL a partir do desenho")
+        b_aplicar_sql = tk.Button(lin_sql, text="⤵ Aplicar no diagrama", font=("Arial", 9, "bold"), cursor="hand2",
+                                  bg="#6A1B9A", fg="white")
+        _adicionar_tooltip(b_aplicar_sql, "Leva o SQL editado para o diagrama: tabelas, ligações, campos marcados,\n"
+                                          "condições, contagem, sem repetidos e limite. O que o diagrama não\n"
+                                          "representa é avisado e fica de fora.")
+        lbl_sql = tk.Label(fs2, text="", bg=COR_AREA_SQL, fg="#E65100", font=("Arial", 9), anchor="w", justify="left")
+        lbl_sql.bind("<Configure>", lambda e: lbl_sql.config(wraplength=max(200, e.width - 10)))
+        txt_sql = tk.Text(fs2, height=6, width=40, font=("Consolas", 10), wrap="none", undo=True, bg="#FDFBFF",
+                          relief="flat", highlightthickness=1, highlightbackground="#E1BEE7", highlightcolor="#BA68C8")
+        sys_ = tk.Scrollbar(fs2, command=txt_sql.yview); txt_sql.configure(yscrollcommand=sys_.set)
+        sxs_ = tk.Scrollbar(fs2, orient="horizontal", command=txt_sql.xview); txt_sql.configure(xscrollcommand=sxs_.set)
+        sxs_.pack(side="bottom", fill="x"); sys_.pack(side="right", fill="y"); txt_sql.pack(fill="both", expand=True)
+
+        def _sql_aberto():
+            return str(fs2) in [str(p) for p in hz.panes()]
+
+        def _mostrar_sql(abrir, guardar=True):
+            if abrir and not _sql_aberto():
+                try: larg = int((self._prefs or {}).get("analises_painel_sql_largura", 0) or 0)
+                except (TypeError, ValueError): larg = 0
+                hz.add(fs2, minsize=260, width=max(300, larg or 550), stretch="never")
+            elif not abrir and _sql_aberto():
+                try:
+                    largura = fs2.winfo_width()
+                    if largura > 100 and guardar:
+                        self._prefs = dict(self._prefs or {}); self._prefs["analises_painel_sql_largura"] = largura
+                except Exception: pass
+                hz.forget(fs2)
+            est_tog["aberto"] = bool(abrir); _desenhar_tog_sql()
+            tt_tog_sql.texto = "Ocultar SQL" if abrir else "Mostrar SQL para ver ou editar"
+            if guardar: _guardar_painel("analises_painel_sql_aberto", abrir)
+
+        def _guardar_painel(chave, valor):
+            try:
+                if bool((self._prefs or {}).get(chave, False)) == bool(valor) and chave != "analises_painel_sql_aberto": return
+                self._prefs = dict(self._prefs or {}); self._prefs[chave] = bool(valor)
+                _gravar_prefs_usuario(self._prefs)
+            except Exception as ex: _log(f"Preferência {chave}: {ex}")
+
+        b_tog_sql.bind("<Button-1>", lambda e: _mostrar_sql(not _sql_aberto()))
+        b_tog_sql.invoke = lambda: _mostrar_sql(not _sql_aberto())
+
+        _CONDICOES = {
+            "texto": [("é igual a", "="), ("é diferente de", "<>"), ("contém", "contem"), ("não contém", "ncontem"),
+                      ("começa com", "comeca"), ("termina com", "termina"), ("está na lista (separe por ;)", "in"),
+                      ("não está na lista (separe por ;)", "nin"), ("está vazio", "vazio"), ("não está vazio", "nvazio")],
+            "numero": [("é igual a", "="), ("é diferente de", "<>"), ("é maior que", ">"), ("é maior ou igual a", ">="),
+                       ("é menor que", "<"), ("é menor ou igual a", "<="), ("está entre", "entre"),
+                       ("está na lista (separe por ;)", "in"), ("não está na lista (separe por ;)", "nin"),
+                       ("está vazio", "vazio"), ("não está vazio", "nvazio")],
+            "qtd": [("é igual a", "="), ("é diferente de", "<>"), ("é maior que", ">"), ("é maior ou igual a", ">="),
+                    ("é menor que", "<"), ("é menor ou igual a", "<="), ("está entre", "entre")]}
+        _CONDICOES["data"] = _CONDICOES["numero"]
+        ROTULO_QTD = _t("Quantidade de registros (QTD)")
+        ROTULO_CAMPO_QTD = _t("QTD (contagem dos registros de cada grupo)")
+
+        def _tipo_campo(tipo):
+            if tipo in _TIPOS_NUMERICOS_DBF: return "numero"
+            if tipo in ("D", "T", "@"): return "data"
+            return "texto"
+
+        def _rotulo_op(classe, op):
+            for r_, o_ in _CONDICOES.get(classe, _CONDICOES["texto"]):
+                if o_ == op: return _t(r_).split(" (")[0]
+            return op
+
+        def _texto_cond(c):
+            alvo = c.get("alvo")
+            if alvo == "sql": return _t("SQL escrito à mão") + ": " + " ".join(str(c.get("sql", "")).split())
+            if alvo == "qtd_sql": return c.get("texto") or ("QTD: " + " ".join(str(c.get("sql", "")).split()))
+            classe = c.get("classe", "texto"); op = c.get("op", "=")
+            quem = "QTD" if alvo == "qtd" else f"{c.get('tabela', '')}.{c.get('campo', '')}"
+            v1 = str(c.get("v1", "")).strip(); v2 = str(c.get("v2", "")).strip()
+            if op in ("vazio", "nvazio"): vals = ""
+            elif op == "entre": vals = f" {v1} {_t('e')} {v2}"
+            elif classe == "texto" and op not in ("in", "nin"): vals = f' "{v1}"'
+            else: vals = f" {v1}"
+            return f"{quem} {_rotulo_op(classe, op)}{vals}"
+
+        def _conds_onde():
+            return [i for i, c in enumerate(est["conds"]) if c.get("alvo") in ("campo", "sql")]
+
+        def _recalcular_filtros():
+            onde, qtd = _condicoes_para_sql(est["conds"])
+            qtd_txt = [_texto_cond(c) for c in est["conds"] if c.get("alvo") in ("qtd", "qtd_sql")]
+            var_qtd_txt.set(f" {_t('e')} ".join(qtd_txt))
+            if any(c.get("alvo") in ("qtd", "qtd_sql") for c in est["conds"]) and not var_agr.get(): var_agr.set(True)
+            mudou = False
+            if var_qtd.get() != qtd: var_qtd.set(qtd); mudou = True
+            if var_where.get() != onde: var_where.set(onde); mudou = True
+            if not mudou: _mudou()
+            _estado_regras()
+
+        def _estado_regras():
+            tem = bool(est["conds"])
+            try:
+                if tem:
+                    b_cond.config(bg="#3949AB", fg="white", activebackground="#283593", activeforeground="white",
+                                  font=("Arial", 9, "bold"))
+                    tt_cond.texto = _t("Há {1} condição(ões) aplicada(s). Clique para ver, editar ou excluir.").replace(
+                        "{1}", str(len(est["conds"])))
+                else:
+                    b_cond.config(bg=cor_cond_normal[0], fg=cor_cond_normal[1], activebackground=cor_cond_normal[2],
+                                  activeforeground=cor_cond_normal[1], font=("Arial", 9))
+                    tt_cond.texto = _t("Abre as condições aplicadas: adicione, edite ou exclua. Cada condição usa\n"
+                                       "tabela, campo, condição (igual, diferente, maior, entre, contém, na lista, vazio…)\n"
+                                       "e valor, ou a quantidade de registros (QTD) quando a contagem está marcada.")
+                b_limpar_filtros.config(state="normal" if tem else "disabled")
+                est_lin["junto"] = None; _reacomodar()
+            except Exception: pass
+            for j_ in list(est.get("janelas_cond") or []):
+                try:
+                    if j_.winfo_exists(): j_._encher()
+                except Exception: pass
+
+        def _limpar_filtro():
+            if not est["conds"] and not var_where.get() and not var_qtd.get(): return
+            est["conds"] = []
+            _recalcular_filtros()
+            status("Filtros e condições removidos.")
+
+        def _valida_valor(cls, op, novo):
+            if cls == "texto": return True
+            lista = op in ("in", "nin")
+            if cls == "qtd": padrao = r"[\d;\s]*" if lista else r"\d*"
+            elif cls == "numero": padrao = r"[-\d.,;\s]*" if lista else r"-?[\d.,]*"
+            else: padrao = r"[\d/\-;\s]*" if lista else r"[\d/\-]*"
+            return re.fullmatch(padrao, novo or "") is not None
+
+        def _janela_sql_cond(indice, ao_concluir=None, pai=None):
+            c = est["conds"][indice]
+            j = tk.Toplevel(pai or self.root); j.title(_t("Editar condição")); j.configure(bg=COR_FUNDO)
+            j.transient(pai or self.root)
+            tk.Label(j, text="✎ Condição escrita em SQL", font=("Arial", 11, "bold"), bg="#3949AB", fg="white",
+                     anchor="w", padx=10, pady=6).pack(fill="x")
+            tk.Label(j, text="Esta condição foi escrita à mão e fica como está no SQL." if c.get("alvo") == "sql"
+                     else "Condição da quantidade (QTD) escrita à mão; vale no HAVING.", bg=COR_FUNDO,
+                     font=("Arial", 9), anchor="w").pack(fill="x", padx=12, pady=(8, 2))
+            tx = tk.Text(j, height=6, width=70, font=("Consolas", 10), wrap="word")
+            tx.pack(fill="both", expand=True, padx=12)
+            tx.insert("1.0", c.get("sql", ""))
+
+            def _salvar():
+                novo = tx.get("1.0", "end-1c").strip()
+                if not novo: est["conds"].pop(indice)
+                else: est["conds"][indice] = dict(c, sql=novo, texto="")
+                _recalcular_filtros(); j.destroy()
+                if ao_concluir: ao_concluir()
+            rod = tk.Frame(j, bg=COR_FUNDO, padx=12, pady=8); rod.pack(fill="x")
+            tk.Button(rod, text="✔ Salvar condição", font=("Arial", 9, "bold"), bg="#3949AB", fg="white",
+                      command=_salvar).pack(side="left")
+            tk.Button(rod, text="Cancelar", width=10, command=j.destroy).pack(side="right")
+            j.bind("<Escape>", lambda e: j.destroy())
+            centralizar(j, pai or self.root)
+            try: j.lift(); j.grab_set(); j.focus_force()
+            except Exception: pass
+            j._api = {"texto": tx, "salvar": _salvar}
+            return j
+
+        def _janela_condicao(indice=None, ao_concluir=None, pai=None):
+            if not est["tabelas"]:
+                messagebox.showinfo("Condições", "Coloque pelo menos uma tabela na área de desenho.", parent=self.root); return None
+            atual = est["conds"][indice] if indice is not None and 0 <= indice < len(est["conds"]) else None
+            if atual and atual.get("alvo") in ("sql", "qtd_sql"): return _janela_sql_cond(indice, ao_concluir, pai)
+            j = tk.Toplevel(pai or self.root); j.configure(bg=COR_FUNDO)
+            j.title(_t("Editar condição") if atual else _t("Adicionar condição"))
+            j.transient(pai or self.root); j.resizable(False, False)
+            tk.Label(j, text="✎ Editar condição" if atual else "➕ Adicionar condição", font=("Arial", 11, "bold"),
+                     bg="#3949AB", fg="white", anchor="w", padx=10, pady=6).pack(fill="x")
+            g = tk.Frame(j, bg=COR_FUNDO, padx=12, pady=10); g.pack(fill="both", expand=True)
+            tabelas = [t["alias"] for t in est["tabelas"]] + [ROTULO_QTD]
+            v_tab = tk.StringVar(value=tabelas[0]); v_campo = tk.StringVar(); v_cond = tk.StringVar()
+            v_v1 = tk.StringVar(); v_v2 = tk.StringVar()
+            v_con = tk.StringVar(value="AND")
+
+            def _lin(r, rotulo):
+                tk.Label(g, text=rotulo, bg=COR_FUNDO, font=("Arial", 9, "bold"), anchor="e").grid(
+                    row=r, column=0, sticky="e", padx=(0, 6), pady=3)
+            _lin(0, "Tabela:")
+            cb_t = ttk.Combobox(g, textvariable=v_tab, values=tabelas, state="readonly", width=40)
+            cb_t.grid(row=0, column=1, columnspan=3, sticky="w", pady=3)
+            _lin(1, "Campo:")
+            cb_c = ttk.Combobox(g, textvariable=v_campo, state="readonly", width=40)
+            cb_c.grid(row=1, column=1, columnspan=3, sticky="w", pady=3)
+            _lin(2, "Condição:")
+            cb_o = ttk.Combobox(g, textvariable=v_cond, state="readonly", width=40)
+            cb_o.grid(row=2, column=1, columnspan=3, sticky="w", pady=3)
+            _lin(3, "Valor:")
+            e1 = tk.Entry(g, textvariable=v_v1, width=22, font=("Arial", 10)); e1.grid(row=3, column=1, sticky="w", pady=3)
+            lbl_e = tk.Label(g, text="e", bg=COR_FUNDO, font=("Arial", 9))
+            e2 = tk.Entry(g, textvariable=v_v2, width=16, font=("Arial", 10))
+            lbl_dica = tk.Label(g, text="", bg=COR_FUNDO, fg="#757575", font=("Arial", 8), anchor="w", justify="left",
+                                wraplength=380)
+            lbl_dica.grid(row=4, column=1, columnspan=3, sticky="w")
+            f_con = tk.Frame(g, bg=COR_FUNDO)
+            tk.Label(f_con, text="Juntar às condições anteriores com:", bg=COR_FUNDO,
+                     font=("Arial", 9, "bold")).pack(side="left")
+            tk.Radiobutton(f_con, text="E (precisa atender às duas)", variable=v_con, value="AND", bg=COR_FUNDO,
+                           activebackground=COR_FUNDO, font=("Arial", 9)).pack(side="left", padx=(6, 0))
+            tk.Radiobutton(f_con, text="OU (basta atender a uma)", variable=v_con, value="OR", bg=COR_FUNDO,
+                           activebackground=COR_FUNDO, font=("Arial", 9)).pack(side="left", padx=(6, 0))
+            lbl_prev = tk.Label(g, text="", bg="#FFFFFF", fg="#37474F", font=("Consolas", 9), anchor="w", justify="left",
+                                relief="solid", bd=1, padx=6, pady=4, wraplength=520)
+            lbl_prev.grid(row=6, column=0, columnspan=4, sticky="we", pady=(8, 0))
+            info = {"campos": {}}
+
+            def _classe():
+                if v_tab.get() == ROTULO_QTD: return "qtd"
+                c = info["campos"].get(v_campo.get())
+                return _tipo_campo(c["tipo"]) if c else "texto"
+
+            def _op():
+                return {_t(r): o for r, o in _CONDICOES[_classe()]}.get(v_cond.get(), "=")
+
+            def _valida(novo):
+                try: return _valida_valor(_classe(), _op(), novo)
+                except Exception: return True
+            vcmd = (j.register(_valida), "%P")
+            e1.config(validate="key", validatecommand=vcmd); e2.config(validate="key", validatecommand=vcmd)
+
+            def _conferir_valores():
+                for v in (v_v1, v_v2):
+                    if not _valida(v.get()): v.set("")
+
+            def _ao_tabela(*_):
+                if v_tab.get() == ROTULO_QTD:
+                    info["campos"] = {}
+                    cb_c.config(values=[ROTULO_CAMPO_QTD], state="disabled")
+                    v_campo.set(ROTULO_CAMPO_QTD)
+                else:
+                    t = next((x for x in est["tabelas"] if x["alias"] == v_tab.get()), None)
+                    nomes = {}
+                    for c in (t["campos"] if t else []):
+                        tipo_txt = _t({"numero": "número", "data": "data"}.get(_tipo_campo(c["tipo"]), "texto"))
+                        nomes[f"{c['nome']}  ({tipo_txt})"] = c
+                    info["campos"] = nomes
+                    cb_c.config(values=list(nomes), state="readonly")
+                    if v_campo.get() not in nomes: v_campo.set(next(iter(nomes), ""))
+                _ao_campo()
+
+            def _ao_campo(*_):
+                ops = [_t(r) for r, _o in _CONDICOES[_classe()]]
+                cb_o.config(values=ops)
+                if v_cond.get() not in ops: v_cond.set(ops[0])
+                _ao_cond()
+
+            def _mostra_conector():
+                if _classe() == "qtd": return False
+                onde = _conds_onde()
+                if atual is None: return bool(onde)
+                return bool(onde) and onde[0] != indice
+
+            def _ao_cond(*_):
+                o = _op(); cls = _classe()
+                _conferir_valores()
+                sem_valor = o in ("vazio", "nvazio")
+                e1.config(state="disabled" if sem_valor else "normal")
+                if o == "entre":
+                    lbl_e.grid(row=3, column=2, padx=4); e2.grid(row=3, column=3, sticky="w")
+                else:
+                    lbl_e.grid_remove(); e2.grid_remove()
+                dicas = {"numero": "Números: só algarismos, sinal de menos e vírgula para os decimais (ex.: 10,5).",
+                         "data": "Datas: dd/mm/aaaa (ex.: 31/12/2025).",
+                         "qtd": "Só números inteiros. Vale quando \"Contar por campos marcados\" está marcado (ele será marcado).",
+                         "texto": "Maiúsculas e minúsculas contam no \"é igual a\"; em \"contém\" não."}
+                extra = " Na lista, separe os valores por ponto e vírgula (;)." if o in ("in", "nin") else ""
+                lbl_dica.config(text=dicas[cls] + extra)
+                if _mostra_conector(): f_con.grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
+                else: f_con.grid_remove()
+                _previa()
+
+            def _montar():
+                cls = _classe()
+                c = {"alvo": "qtd" if cls == "qtd" else "campo", "classe": cls, "op": _op(),
+                     "v1": "" if _op() in ("vazio", "nvazio") else v_v1.get().strip(),
+                     "v2": v_v2.get().strip() if _op() == "entre" else "",
+                     "conector": v_con.get() if _mostra_conector() else "AND"}
+                if cls != "qtd":
+                    campo = info["campos"].get(v_campo.get())
+                    if not campo: raise ValueError(_t("Escolha o campo."))
+                    c.update({"tabela": v_tab.get(), "campo": campo["nome"]})
+                _cond_expr(c)
+                return c
+
+            def _previa(*_):
+                try: lbl_prev.config(text="SQL: " + _cond_expr(_montar()), fg="#37474F")
+                except ValueError as ex: lbl_prev.config(text=_t(str(ex)), fg="#C62828")
+
+            def _adicionar():
+                try: c = _montar()
+                except ValueError as ex:
+                    lbl_prev.config(text=_t(str(ex)), fg="#C62828"); return
+                if atual is not None: est["conds"][indice] = c
+                else: est["conds"].append(c)
+                _recalcular_filtros()
+                status("Condição alterada." if atual is not None else "Condição adicionada.")
+                j.destroy()
+                if ao_concluir: ao_concluir()
+
+            for v in (v_v1, v_v2, v_con): v.trace_add("write", _previa)
+            cb_t.bind("<<ComboboxSelected>>", _ao_tabela); cb_c.bind("<<ComboboxSelected>>", _ao_campo)
+            cb_o.bind("<<ComboboxSelected>>", _ao_cond)
+            rod = tk.Frame(j, bg=COR_FUNDO, padx=12, pady=8); rod.pack(fill="x")
+            tk.Button(rod, text="✔ Salvar condição" if atual else "➕ Adicionar", font=("Arial", 9, "bold"), bg="#3949AB",
+                      fg="white", cursor="hand2", command=_adicionar).pack(side="left")
+            tk.Button(rod, text="Cancelar", width=10, command=j.destroy).pack(side="right")
+            j.bind("<Return>", lambda e: _adicionar()); j.bind("<Escape>", lambda e: j.destroy())
+            if atual:
+                if atual.get("alvo") == "qtd": v_tab.set(ROTULO_QTD)
+                elif atual.get("tabela") in tabelas: v_tab.set(atual["tabela"])
+                _ao_tabela()
+                if atual.get("alvo") != "qtd":
+                    rot = next((k for k, cc in info["campos"].items() if cc["nome"] == atual.get("campo")), None)
+                    if rot: v_campo.set(rot); _ao_campo()
+                v_cond.set(_t(next((r_ for r_, o_ in _CONDICOES[_classe()] if o_ == atual.get("op")),
+                                   _CONDICOES[_classe()][0][0])))
+                v_con.set(atual.get("conector") or "AND")
+                _ao_cond()
+                v_v1.set(atual.get("v1", "")); v_v2.set(atual.get("v2", ""))
+                _previa()
+            else:
+                _ao_tabela()
+            centralizar(j, pai or self.root)
+            try: j.lift(); j.grab_set(); j.focus_force()
+            except Exception: pass
+            e1.focus_set()
+            j._api = {"tabela": v_tab, "campo": v_campo, "cond": v_cond, "v1": v_v1, "v2": v_v2, "conector": v_con,
+                      "adicionar": _adicionar, "campos": info, "ao_tabela": _ao_tabela, "ao_campo": _ao_campo,
+                      "ao_cond": _ao_cond, "previa": lbl_prev, "e1": e1, "e2": e2, "valida": _valida}
+            return j
+
+        def _janela_condicoes():
+            for j_ in list(est.get("janelas_cond") or []):
+                try:
+                    if j_.winfo_exists(): j_.lift(); j_.focus_set(); return j_
+                except Exception: pass
+            j = tk.Toplevel(self.root); j.title(_t("Condições")); j.configure(bg=COR_FUNDO); j.transient(self.root)
+            j.minsize(560, 300)
+            est["janelas_cond"] = [j]
+            tk.Label(j, text="▽ Condições aplicadas", font=("Arial", 11, "bold"), bg="#3949AB", fg="white",
+                     anchor="w", padx=10, pady=6).pack(fill="x")
+            tk.Label(j, text="As condições valem na ordem da lista: E (precisa atender às duas) e OU (basta atender a "
+                             "uma). As da quantidade (QTD) valem para a contagem. Duplo clique edita.",
+                     bg=COR_FUNDO, fg="#555555", font=("Arial", 9), anchor="w", justify="left", wraplength=640).pack(
+                fill="x", padx=12, pady=(8, 4))
+            lbl_manual = tk.Label(j, text="", bg=COR_FUNDO, fg="#E65100", font=("Arial", 9), anchor="w", justify="left",
+                                  wraplength=640)
+            fr = tk.Frame(j, bg=COR_FUNDO); fr.pack(fill="both", expand=True, padx=12)
+            tv = ttk.Treeview(fr, columns=("con", "cond"), show="headings", selectmode="browse", height=10)
+            tv.heading("con", text="Juntar com"); tv.heading("cond", text="Condição")
+            tv.column("con", width=110, anchor="w", stretch=False); tv.column("cond", width=540, anchor="w", stretch=True)
+            sb = tk.Scrollbar(fr, command=tv.yview); tv.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y"); tv.pack(fill="both", expand=True)
+            tv.tag_configure("vazio", foreground="#9E9E9E"); tv.tag_configure("qtd", background="#E8EAF6")
+            rod = tk.Frame(j, bg=COR_FUNDO, padx=12, pady=10); rod.pack(fill="x")
+
+            def _encher():
+                sel = tv.selection()
+                tv.delete(*tv.get_children())
+                if not est["conds"]:
+                    tv.insert("", "end", iid="vazio", values=("", _t("Nenhuma condição aplicada.")), tags=("vazio",))
+                else:
+                    primeiro_onde = primeiro_qtd = True
+                    for i, c in enumerate(est["conds"]):
+                        if c.get("alvo") in ("qtd", "qtd_sql"):
+                            con = _t("Quantidade") if primeiro_qtd else _t("E"); primeiro_qtd = False; tags = ("qtd",)
+                        else:
+                            con = _t("Onde") if primeiro_onde else (_t("OU") if c.get("conector") == "OR" else _t("E"))
+                            primeiro_onde = False; tags = ()
+                        tv.insert("", "end", iid=str(i), values=(con, _texto_cond(c)), tags=tags)
+                if sel and tv.exists(sel[0]): tv.selection_set(sel[0])
+                if est["sql_manual"] and est["conds"]:
+                    lbl_manual.config(text="O SQL está editado à mão: as condições só entram nele depois de ⟲ Redefinir "
+                                           "ou de ⤵ Aplicar no diagrama.")
+                    if not lbl_manual.winfo_manager(): lbl_manual.pack(fill="x", padx=12, before=fr)
+                elif lbl_manual.winfo_manager(): lbl_manual.pack_forget()
+                tem = bool(est["conds"])
+                for b_ in (b_edit, b_exc, b_limpar_t): b_.config(state="normal" if tem else "disabled")
+            j._encher = _encher
+
+            def _indice():
+                s = tv.selection()
+                return int(s[0]) if s and s[0].isdigit() else None
+
+            def _depois():
+                _encher()
+                try:
+                    if j.winfo_exists(): j.grab_set(); j.focus_set()
+                except Exception: pass
+
+            def _add():
+                return _janela_condicao(ao_concluir=_depois, pai=j)
+
+            def _editar(i=None):
+                i = _indice() if i is None else i
+                if i is None: return None
+                return _janela_condicao(i, ao_concluir=_depois, pai=j)
+
+            def _excluir(i=None):
+                i = _indice() if i is None else i
+                if i is None or i >= len(est["conds"]): return
+                est["conds"].pop(i)
+                if i == 0 and est["conds"]: est["conds"][0] = dict(est["conds"][0], conector="AND")
+                _recalcular_filtros(); _encher(); status("Condição excluída.")
+
+            def _limpar_tudo():
+                _limpar_filtro(); _encher()
+            tk.Button(rod, text="➕ Adicionar condição…", font=("Arial", 9, "bold"), bg="#3949AB", fg="white",
+                      cursor="hand2", command=_add).pack(side="left")
+            b_edit = tk.Button(rod, text="✎ Editar", font=("Arial", 9), cursor="hand2", command=_editar)
+            b_edit.pack(side="left", padx=(6, 0))
+            b_exc = tk.Button(rod, text="🗑 Excluir", font=("Arial", 9), cursor="hand2", command=_excluir)
+            b_exc.pack(side="left", padx=(6, 0))
+            b_limpar_t = tk.Button(rod, text="⊘ Limpar todos os filtros e condições", font=("Arial", 9), cursor="hand2",
+                                   command=_limpar_tudo)
+            b_limpar_t.pack(side="left", padx=(6, 0))
+            tk.Button(rod, text="✔ OK", width=10, command=j.destroy).pack(side="right")
+
+            def _duplo(e):
+                linha = tv.identify_row(e.y)
+                if not linha or not linha.isdigit(): return "break"
+                tv.selection_set(linha); tv.focus(linha)
+                j.after(10, lambda: _editar(int(linha)))
+                return "break"
+            tv.bind("<Double-1>", _duplo)
+            tv.bind("<Delete>", lambda e: _excluir())
+            j.bind("<Escape>", lambda e: j.destroy())
+            _encher()
+            centralizar(j, self.root)
+            try: j.grab_set()
+            except Exception: pass
+            j._api = {"tv": tv, "adicionar": _add, "editar": _editar, "excluir": _excluir, "limpar": _limpar_tudo,
+                      "encher": _encher, "aviso_manual": lbl_manual}
+            return j
+
+        b_cond.config(command=_janela_condicoes)
+        b_limpar_filtros.config(command=_limpar_filtro)
+
+        def status(msg, cor="#555555"):
+            try: lbl_st.config(text=msg, fg=cor)
+            except Exception: pass
+
+        def _campos_de(caminho):
+            try: return _ler_cabecalho_dbf(caminho)["campos"]
+            except Exception: return []
+
+        def _listar_arquivos(*_):
+            tv_arq.delete(*tv_arq.get_children())
+            p = est["pasta"]
+            if not p or not os.path.isdir(p):
+                lbl_arq.config(text="Escolha uma pasta."); return
+            termo = _normalizar_texto(var_filtro.get().strip())
+            try: nomes = sorted((f for f in os.listdir(p) if f.lower().endswith((".dbf", ".dbc"))), key=str.lower)
+            except Exception as ex:
+                lbl_arq.config(text=f"Erro ao ler a pasta: {ex}"); return
+            n = 0
+            for f in nomes:
+                if termo and termo not in _normalizar_texto(f): continue
+                cam = os.path.join(p, f)
+                try: tam = _tam_legivel(os.path.getsize(cam))
+                except Exception: tam = ""
+                tv_arq.insert("", "end", iid=cam, text=f, values=(tam,), open=False)
+                tv_arq.insert(cam, "end", iid=cam + "|*", text="…", tags=("campo",))
+                n += 1
+            lbl_arq.config(text=(f"{n} arquivo(s) DBF/DBC de {len(nomes)}.  Clique em ▸ para ver os campos." if termo
+                                 else f"{n} arquivo(s) DBF/DBC.  Clique em ▸ para ver os campos."))
+
+        def _abrir_no(_=None):
+            it = tv_arq.focus()
+            if not it or tv_arq.parent(it): return
+            filhos = tv_arq.get_children(it)
+            if len(filhos) == 1 and filhos[0].endswith("|*"):
+                tv_arq.delete(filhos[0])
+                for c in _campos_de(it):
+                    tv_arq.insert(it, "end", text=c["nome"], values=(_rotulo_tipo(c),), tags=("campo",))
+
+        def _rotulo_tipo(c):
+            t = c["tipo"]
+            if t in ("N", "F") and c["dec"]: return f"{t}({c['tam']},{c['dec']})"
+            return f"{t}({c['tam']})"
+
+        def _definir_pasta(p, avisar=True):
+            p = os.path.normpath(p)
+            if not os.path.isdir(p):
+                if avisar: messagebox.showwarning("Análises cruzadas", f"Pasta não encontrada:\n{p}", parent=top)
+                return False
+            if not permite_rede and _pasta_de_rede(p):
+                if avisar:
+                    messagebox.showwarning("Análises cruzadas", "Pastas da rede estão desativadas nas Configurações "
+                                                                "avançadas. Escolha uma pasta deste computador.", parent=top)
+                return False
+            est["pasta"] = p; var_pasta.set(p)
+            self._prefs = dict(self._prefs or {}); self._prefs["analises_pasta"] = p
+            try: _gravar_prefs_usuario(self._prefs)
+            except Exception: pass
+            _listar_arquivos()
+            return True
+
+        def _escolher_pasta():
+            ini = est["pasta"] or (self._prefs or {}).get("analises_pasta") or PASTA_TABWIN
+            p = filedialog.askdirectory(parent=top, title="Pasta com os arquivos DBF",
+                                        initialdir=ini if os.path.isdir(ini) else None, mustexist=True)
+            if not p: return
+            if est["tabelas"] and os.path.normcase(os.path.normpath(p)) != os.path.normcase(est["pasta"]):
+                if not messagebox.askyesno("Análises cruzadas", "Trocar de pasta limpa a área de desenho. Continuar?",
+                                           parent=top):
+                    return
+                _limpar_area()
+            _definir_pasta(p)
+
+        def _pos_caixa(t):
+            try:
+                x, y = cv.coords(t["win"]); return x, y, t["frame"].winfo_width(), t["frame"].winfo_height()
+            except Exception: return t.get("x", 0), t.get("y", 0), LARG_CAIXA, 200
+
+        def _y_campo(t, campo):
+            x, y, w, h = _pos_caixa(t)
+            tree = t["tree"]
+            try:
+                oy = t["lista"].winfo_y() + tree.winfo_y()
+                th = tree.winfo_height()
+                bb = tree.bbox(campo)
+                if bb: return y + oy + bb[1] + bb[3] / 2
+                idx = tree.index(campo); prim = tree.identify_row(4)
+                if prim and idx < tree.index(prim): return y + oy + 2
+                return y + oy + th - 2
+            except Exception:
+                return y + 14
+
+        def _desenhar_ligacoes(*_):
+            cv.delete("lig")
+            por = {t["alias"]: t for t in est["tabelas"]}
+            for i, lg in enumerate(est["ligacoes"]):
+                ta, tb = por.get(lg["a"]), por.get(lg["b"])
+                if not ta or not tb: continue
+                xa, _, wa, _ = _pos_caixa(ta); xb, _, wb, _ = _pos_caixa(tb)
+                ya = _y_campo(ta, lg["ca"]); yb = _y_campo(tb, lg["cb"])
+                if xa + wa / 2 <= xb + wb / 2: x1, x2, s = xa + wa, xb, 1
+                else: x1, x2, s = xa, xb + wb, -1
+                tag = f"lig{i}"
+                cor = {"INNER": "#1565C0", "LEFT": "#2E7D32", "RIGHT": "#6A1B9A", "FULL": "#E65100"}.get(lg.get("tipo"), "#1565C0")
+                cv.create_line(x1, ya, x1 + 14 * s, ya, x2 - 14 * s, yb, x2, yb, fill=cor, width=2.5, arrow="last",
+                               arrowshape=(10, 12, 4), tags=("lig", tag))
+                mx, my = (x1 + x2) / 2, (ya + yb) / 2
+                cv.create_oval(mx - 10, my - 10, mx + 10, my + 10, fill="#FFFFFF", outline=cor, width=2, tags=("lig", tag))
+                cv.create_text(mx, my, text=_JUNCOES.get(lg.get("tipo", "INNER"), ("=",))[0], fill=cor,
+                               font=("Arial", 10, "bold"), tags=("lig", tag))
+                cv.tag_bind(tag, "<Button-3>", lambda e, k=i: _menu_ligacao(e, k))
+                cv.tag_bind(tag, "<Double-1>", lambda e, k=i: _menu_ligacao(e, k))
+                cv.tag_bind(tag, "<Enter>", lambda e: cv.config(cursor="hand2"))
+                cv.tag_bind(tag, "<Leave>", lambda e: cv.config(cursor=""))
+            _atualizar_regiao()
+
+        def _atualizar_regiao():
+            mx, my = 900, 500
+            for t in est["tabelas"]:
+                x, y, w, h = _pos_caixa(t); mx = max(mx, x + w + 200); my = max(my, y + h + 150)
+            cv.configure(scrollregion=(0, 0, mx, my))
+            if est["tabelas"]: cv.delete("dica")
+            elif not cv.find_withtag("dica"):
+                cv.create_text(40, 40, anchor="nw", tags=("dica",), fill="#90A4AE", font=("Arial", 12),
+                               text="1. Escolha a pasta e dê duplo clique num arquivo à esquerda para colocá-lo aqui.\n\n"
+                                    "2. Arraste um campo de uma tabela até o campo correspondente de outra para ligá-las.\n\n"
+                                    "3. Marque ☑ os campos que devem aparecer no resultado e clique em ▶ Executar.")
+
+        def _menu_ligacao(e, k):
+            if k >= len(est["ligacoes"]): return
+            lg = est["ligacoes"][k]
+            m = tk.Menu(top, tearoff=0, font=("Arial", 10))
+            m.add_command(label=f"{lg['a']}.{lg['ca']}  →  {lg['b']}.{lg['cb']}", state="disabled")
+            m.add_separator()
+            rotulos_j = {"INNER": f"Só os registros com correspondência em {lg['a']} e {lg['b']}",
+                         "LEFT": f"Todos os registros de {lg['a']} e os correspondentes de {lg['b']}",
+                         "RIGHT": f"Todos os registros de {lg['b']} e os correspondentes de {lg['a']}",
+                         "FULL": f"Todos os registros de {lg['a']} e de {lg['b']}"}
+            m._var_j = tk.StringVar(top, value=lg.get("tipo", "INNER"))
+            for tp, (sim, desc) in _JUNCOES.items():
+                rot = _t(rotulos_j[tp])
+                m.add_radiobutton(label=f"{sim}  {rot}", value=tp, variable=m._var_j,
+                                  command=lambda tp=tp: _mudar_juncao(k, tp))
+            m.add_separator()
+            m.add_command(label="⇄ Inverter o sentido", command=lambda: _inverter_ligacao(k))
+            m.add_command(label="✖ Excluir ligação", command=lambda: _excluir_ligacao(k))
+            try: m.tk_popup(e.x_root, e.y_root)
+            finally: m.grab_release()
+
+        def _mudar_juncao(k, tp):
+            est["ligacoes"][k]["tipo"] = tp; _mudou()
+
+        def _inverter_ligacao(k):
+            lg = est["ligacoes"][k]
+            est["ligacoes"][k] = {"a": lg["b"], "ca": lg["cb"], "b": lg["a"], "cb": lg["ca"],
+                                  "tipo": {"LEFT": "RIGHT", "RIGHT": "LEFT"}.get(lg.get("tipo"), lg.get("tipo", "INNER"))}
+            _mudou()
+
+        def _excluir_ligacao(k):
+            if 0 <= k < len(est["ligacoes"]): est["ligacoes"].pop(k)
+            _mudou()
+
+        def _janela_ligacoes():
+            j = tk.Toplevel(top, bg=COR_FUNDO); j.title("Uniões"); j.transient(top); j.grab_set()
+            tk.Label(j, text="🔗 Uniões entre as tabelas", font=("Arial", 12, "bold"), bg=COR_FUNDO,
+                     fg="#1976D2").pack(anchor="w", padx=14, pady=(12, 4))
+            fj = tk.Frame(j, bg=COR_FUNDO); fj.pack(fill="both", expand=True, padx=14)
+            tvl = ttk.Treeview(fj, columns=("de", "para", "tipo"), show="headings", height=8, selectmode="browse")
+            for c, tt, w in (("de", "De", 210), ("para", "Para", 210), ("tipo", "Junção", 330)):
+                tvl.heading(c, text=tt); tvl.column(c, width=w, anchor="w")
+            tvl.pack(fill="both", expand=True)
+            cbt = ttk.Combobox(j, state="readonly", width=60,
+                               values=[f"{v[0]}  {v[1]}" for v in _JUNCOES.values()])
+
+            def _encher():
+                tvl.delete(*tvl.get_children())
+                for i, lg in enumerate(est["ligacoes"]):
+                    tvl.insert("", "end", iid=str(i), values=(f"{lg['a']}.{lg['ca']}", f"{lg['b']}.{lg['cb']}",
+                                                             " ".join(_JUNCOES.get(lg.get("tipo", "INNER")))))
+                if not est["ligacoes"]: tvl.insert("", "end", values=("(nenhuma ligação)", "", ""))
+
+            def _sel(_=None):
+                s = tvl.selection()
+                if s and s[0].isdigit():
+                    tp = est["ligacoes"][int(s[0])].get("tipo", "INNER")
+                    cbt.current(list(_JUNCOES).index(tp))
+
+            def _aplicar(_=None):
+                s = tvl.selection()
+                if s and s[0].isdigit() and cbt.current() >= 0:
+                    est["ligacoes"][int(s[0])]["tipo"] = list(_JUNCOES)[cbt.current()]; _mudou(); _encher()
+                    tvl.selection_set(s[0])
+
+            def _exc():
+                s = tvl.selection()
+                if s and s[0].isdigit(): est["ligacoes"].pop(int(s[0])); _mudou(); _encher()
+            tvl.bind("<<TreeviewSelect>>", _sel); cbt.bind("<<ComboboxSelected>>", _aplicar)
+            tk.Label(j, text="Tipo de junção da ligação selecionada:", bg=COR_FUNDO, font=("Arial", 9)).pack(anchor="w", padx=14, pady=(8, 2))
+            cbt.pack(anchor="w", padx=14)
+            fbj = tk.Frame(j, bg=COR_FUNDO); fbj.pack(fill="x", padx=14, pady=12)
+            tk.Button(fbj, text="✖ Excluir ligação", command=_exc, bg="#F44336", fg="white", font=("Arial", 9, "bold")).pack(side="left")
+            tk.Button(fbj, text="Fechar", width=10, command=j.destroy).pack(side="right")
+            j.bind("<Escape>", lambda e: j.destroy())
+            _encher(); centralizar(j, top)
+
+        def _tabela_do_widget(w):
+            for t in est["tabelas"]:
+                if w is t["tree"]: return t
+            return None
+
+        def _texto_marca(t, campo): return "☑" if campo in t["marcados"] else "☐"
+
+        def _alternar_campo(t, campo):
+            if campo in t["marcados"]: t["marcados"].remove(campo)
+            else: t["marcados"].append(campo)
+            t["tree"].set(campo, "ok", _texto_marca(t, campo)); _mudou()
+
+        def _adicionar_tabela(caminho, alias=None, x=None, y=None, marcados=None):
+            campos = _campos_de(caminho)
+            if not campos:
+                messagebox.showwarning("Análises cruzadas", f"Não foi possível ler os campos de\n{caminho}", parent=top)
+                return None
+            alias = alias or _nome_tabela_dbc(caminho, [t["alias"] for t in est["tabelas"]])
+            if x is None:
+                n = len(est["tabelas"]); x = 20 + (n % 4) * (LARG_CAIXA + 60); y = 20 + (n // 4) * 250
+            fr = tk.Frame(cv, bg="#FFFFFF", bd=1, relief="solid")
+            cabf = tk.Frame(fr, bg=COR_CABECALHO, cursor="fleur"); cabf.pack(fill="x")
+            lab = tk.Label(cabf, text=alias, bg=COR_CABECALHO, fg="white", font=("Arial", 9, "bold"), anchor="w",
+                           padx=6, pady=3, cursor="fleur")
+            lab.pack(side="left", fill="x", expand=True)
+            fechar_l = tk.Label(cabf, text="✖", bg=COR_CABECALHO, fg="white", font=("Arial", 9), padx=6, cursor="hand2")
+            fechar_l.pack(side="right")
+            sub = tk.Label(fr, text=os.path.basename(caminho), bg="#FFFFFF", fg="#757575", font=("Arial", 8), anchor="w", padx=6)
+            sub.pack(fill="x")
+            lista = tk.Frame(fr, bg="#FFFFFF"); lista.pack(fill="both", expand=True)
+            tree = ttk.Treeview(lista, columns=("ok", "campo", "tipo"), show="", height=min(9, max(3, len(campos))),
+                                selectmode="browse")
+            tree.column("ok", width=24, anchor="center", stretch=False); tree.column("campo", width=125, stretch=True)
+            tree.column("tipo", width=60, anchor="e", stretch=False)
+            sb = tk.Scrollbar(lista, command=tree.yview)
+            t = {"alias": alias, "caminho": caminho, "arquivo": os.path.basename(caminho), "campos": campos,
+                 "marcados": [m for m in (marcados or []) if any(c["nome"] == m for c in campos)],
+                 "frame": fr, "tree": tree, "lista": lista, "rotulo": lab}
+
+            def _rolou(a, b):
+                sb.set(a, b); top.after_idle(_desenhar_ligacoes)
+            tree.configure(yscrollcommand=_rolou)
+            if len(campos) > 9: sb.pack(side="right", fill="y")
+            tree.pack(side="left", fill="both", expand=True)
+            for c in campos:
+                tree.insert("", "end", iid=c["nome"], values=(_texto_marca(t, c["nome"]), c["nome"], _rotulo_tipo(c)))
+            t["win"] = cv.create_window(x, y, window=fr, anchor="nw", width=LARG_CAIXA)
+            est["tabelas"].append(t)
+            _adicionar_tooltip(lab, "Arraste para mover · botão direito: apelido, marcar todos, remover")
+            _adicionar_tooltip(tree, "☐ clique para incluir o campo no resultado\n"
+                                     "Arraste um campo até o campo de outra tabela para ligá-las")
+
+            def _ini_mover(e):
+                est["mover"] = (t, e.x_root, e.y_root)
+
+            def _mover(e):
+                if not est["mover"] or est["mover"][0] is not t: return
+                _, x0, y0 = est["mover"]
+                dx, dy = e.x_root - x0, e.y_root - y0
+                cx, cy = cv.coords(t["win"])
+                dx = max(-cx, dx); dy = max(-cy, dy)
+                cv.move(t["win"], dx, dy); est["mover"] = (t, x0 + dx, y0 + dy)
+                _desenhar_ligacoes()
+
+            def _fim_mover(e):
+                if est["mover"]: est["sujo"] = True; _agendar_hist()
+                est["mover"] = None; _atualizar_regiao()
+            for w in (cabf, lab):
+                w.bind("<ButtonPress-1>", _ini_mover); w.bind("<B1-Motion>", _mover); w.bind("<ButtonRelease-1>", _fim_mover)
+                w.bind("<Button-3>", lambda e: _menu_tabela(e, t))
+            fechar_l.bind("<Button-1>", lambda e: _remover_tabela(t))
+
+            def _press(e):
+                row = tree.identify_row(e.y); col = tree.identify_column(e.x)
+                if not row: return
+                if col == "#1":
+                    _alternar_campo(t, row); return "break"
+                est["arrasto"] = {"t": t, "campo": row, "x": e.x_root, "y": e.y_root, "ativo": False}
+
+            def _arrastar(e):
+                a = est["arrasto"]
+                if not a or a["t"] is not t: return
+                if not a["ativo"] and abs(e.x_root - a["x"]) + abs(e.y_root - a["y"]) < 6: return
+                a["ativo"] = True
+                tree.config(cursor="crosshair")
+                x0, y0, w0, _ = _pos_caixa(t)
+                ys = _y_campo(t, a["campo"])
+                px = cv.canvasx(e.x_root - cv.winfo_rootx()); py = cv.canvasy(e.y_root - cv.winfo_rooty())
+                xs = x0 + w0 if px >= x0 + w0 / 2 else x0
+                cv.delete("temp")
+                cv.create_line(xs, ys, px, py, fill="#FF6F00", width=2, dash=(4, 3), arrow="last", tags=("temp",))
+                alvo = _tabela_do_widget(top.winfo_containing(e.x_root, e.y_root))
+                for t2 in est["tabelas"]:
+                    if t2 is not alvo and t2 is not t:
+                        try: t2["tree"].selection_remove(t2["tree"].selection())
+                        except Exception: pass
+                if alvo is not None and alvo is not t:
+                    r2 = alvo["tree"].identify_row(e.y_root - alvo["tree"].winfo_rooty())
+                    if r2: alvo["tree"].selection_set(r2)
+
+            def _soltar(e):
+                a = est["arrasto"]; est["arrasto"] = None
+                cv.delete("temp"); tree.config(cursor="")
+                if not a or not a["ativo"]: return
+                alvo = _tabela_do_widget(top.winfo_containing(e.x_root, e.y_root))
+                if alvo is None or alvo is t: return
+                r2 = alvo["tree"].identify_row(e.y_root - alvo["tree"].winfo_rooty())
+                if not r2: return
+                novo = {"a": t["alias"], "ca": a["campo"], "b": alvo["alias"], "cb": r2, "tipo": "INNER"}
+                for lg in est["ligacoes"]:
+                    if {(lg["a"], lg["ca"]), (lg["b"], lg["cb"])} == {(novo["a"], novo["ca"]), (novo["b"], novo["cb"])}:
+                        status("Essa ligação já existe."); return
+                est["ligacoes"].append(novo)
+                status(f"Ligação criada: {novo['a']}.{novo['ca']} → {novo['b']}.{novo['cb']}  "
+                       "(botão direito na ligação muda o tipo de junção)", "#2E7D32")
+                _mudou()
+            tree.bind("<ButtonPress-1>", _press); tree.bind("<B1-Motion>", _arrastar)
+            tree.bind("<ButtonRelease-1>", _soltar)
+            tree.bind("<Double-1>", lambda e: (_alternar_campo(t, tree.identify_row(e.y)) if tree.identify_row(e.y)
+                                               and tree.identify_column(e.x) != "#1" else None))
+            tree.bind("<space>", lambda e: (_alternar_campo(t, tree.focus()) if tree.focus() else None))
+            top.after(50, _desenhar_ligacoes)
+            _mudou()
+            return t
+
+        def _menu_tabela(e, t):
+            m = tk.Menu(top, tearoff=0, font=("Arial", 10))
+            m.add_command(label="✎ Mudar apelido…", command=lambda: _renomear_apelido(t))
+            m.add_command(label="☑ Marcar todos os campos", command=lambda: _marcar_todos(t, True))
+            m.add_command(label="☐ Desmarcar todos", command=lambda: _marcar_todos(t, False))
+            m.add_separator()
+            m.add_command(label="✖ Remover da área", command=lambda: _remover_tabela(t))
+            try: m.tk_popup(e.x_root, e.y_root)
+            finally: m.grab_release()
+
+        def _marcar_todos(t, sim):
+            t["marcados"] = [c["nome"] for c in t["campos"]] if sim else []
+            for c in t["campos"]: t["tree"].set(c["nome"], "ok", _texto_marca(t, c["nome"]))
+            _mudou()
+
+        def _renomear_apelido(t):
+            novo = _pedir_nome(top, "Apelido da tabela", "Apelido usado no SQL (letras, números e _):", t["alias"])
+            if not novo: return
+            novo = re.sub(r"\W", "_", novo.strip()).upper()
+            if not novo: return
+            if novo[0].isdigit(): novo = "T_" + novo
+            if any(x is not t and x["alias"].upper() == novo for x in est["tabelas"]):
+                messagebox.showwarning("Apelido", f"Já existe uma tabela com o apelido {novo}.", parent=top); return
+            antigo = t["alias"]; t["alias"] = novo; t["rotulo"].config(text=novo)
+            for lg in est["ligacoes"]:
+                if lg["a"] == antigo: lg["a"] = novo
+                if lg["b"] == antigo: lg["b"] = novo
+            for c in est["conds"]:
+                if c.get("tabela") == antigo: c["tabela"] = novo
+            _recalcular_filtros()
+
+        def _remover_tabela(t, redesenhar=True):
+            try: cv.delete(t["win"]); t["frame"].destroy()
+            except Exception: pass
+            if t in est["tabelas"]: est["tabelas"].remove(t)
+            est["ligacoes"] = [lg for lg in est["ligacoes"] if t["alias"] not in (lg["a"], lg["b"])]
+            antes = len(est["conds"])
+            est["conds"] = [c for c in est["conds"] if c.get("tabela") != t["alias"]]
+            if est["conds"]: est["conds"][0] = dict(est["conds"][0], conector="AND")
+            if redesenhar:
+                if len(est["conds"]) != antes:
+                    _recalcular_filtros()
+                    status(_t("Condições da tabela removida também foram retiradas: {1}").replace(
+                        "{1}", str(antes - len(est["conds"]))))
+                else: _mudou()
+
+        def _limpar_area():
+            for t in list(est["tabelas"]): _remover_tabela(t, redesenhar=False)
+            est["ligacoes"] = []; est["sql_manual"] = False; est["conds"] = []
+            var_where.set(""); var_qtd.set(""); var_qtd_txt.set(""); var_agr.set(False); var_dist.set(False)
+            var_lim.set("0")
+            _mudou(); est["sujo"] = False
+            _estado_regras(); _reiniciar_hist()
+
+        def _opcoes():
+            return {"filtro": var_where.get(), "qtd": var_qtd.get(), "agrupar": var_agr.get(), "distinto": var_dist.get(),
+                    "limite": var_lim.get()}
+
+        def _gerar_sql():
+            sql, avisos = _sql_analise([{"alias": t["alias"], "campos": t["campos"], "marcados": t["marcados"]}
+                                        for t in est["tabelas"]], est["ligacoes"], _opcoes())
+            return sql, avisos
+
+        def _mudou(*_):
+            est["sujo"] = True
+            _desenhar_ligacoes()
+            if not est["sql_manual"]:
+                sql, avisos = _gerar_sql()
+                est["gerando"] = True
+                txt_sql.delete("1.0", tk.END); txt_sql.insert("1.0", sql); txt_sql.edit_modified(False)
+                est["gerando"] = False
+                lbl_aviso.config(text=("⚠ " + "  ".join(avisos)) if avisos and est["tabelas"] else "")
+            _estado_sql()
+            _agendar_hist()
+
+        def _estado_sql():
+            if est["sql_manual"]:
+                lbl_sql.config(text="✎ SQL editado à mão: o desenho não o altera mais. Use ⤵ Aplicar no diagrama "
+                                    "para levar a edição ao desenho ou ⟲ Redefinir para descartá-la.")
+                if not b_voltar_sql.winfo_manager(): b_voltar_sql.pack(side="left", padx=(4, 0))
+                if not b_aplicar_sql.winfo_manager(): b_aplicar_sql.pack(side="left", padx=(4, 0))
+                if not lbl_sql.winfo_manager(): lbl_sql.pack(fill="x", after=lin_sql)
+            else:
+                lbl_sql.config(text="")
+                for w_ in (b_voltar_sql, b_aplicar_sql, lbl_sql):
+                    if w_.winfo_manager(): w_.pack_forget()
+
+        def _sql_editado(_=None):
+            if est["gerando"] or not txt_sql.edit_modified(): return
+            txt_sql.edit_modified(False)
+            if not est["sql_manual"]:
+                est["sql_manual"] = True; est["sujo"] = True; lbl_aviso.config(text=""); _estado_sql()
+            _agendar_hist()
+
+        def _voltar_sql():
+            est["sql_manual"] = False; _mudou()
+
+        def _instantaneo():
+            return {"tabelas": [(t["arquivo"], t["alias"], int(_pos_caixa(t)[0]), int(_pos_caixa(t)[1]), tuple(t["marcados"]))
+                                for t in est["tabelas"]],
+                    "ligacoes": [dict(lg) for lg in est["ligacoes"]], "conds": [dict(c) for c in est["conds"]],
+                    "agrupar": bool(var_agr.get()), "distinto": bool(var_dist.get()), "limite": var_lim.get(),
+                    "sql_manual": bool(est["sql_manual"]),
+                    "sql": txt_sql.get("1.0", "end-1c") if est["sql_manual"] else ""}
+
+        def _estado_hist():
+            try:
+                b_desfazer.config(state="normal" if est["hist_pos"] > 0 else "disabled")
+                b_refazer.config(state="normal" if est["hist_pos"] < len(est["hist"]) - 1 else "disabled")
+            except Exception: pass
+
+        def _registrar_hist():
+            est["hist_job"] = None
+            if est["restaurando"] or est.get("fechar"): return
+            try: foto = _instantaneo()
+            except Exception: return
+            if est["hist"] and 0 <= est["hist_pos"] < len(est["hist"]) and est["hist"][est["hist_pos"]] == foto: return
+            del est["hist"][est["hist_pos"] + 1:]
+            est["hist"].append(foto)
+            if len(est["hist"]) > 100: del est["hist"][0]
+            est["hist_pos"] = len(est["hist"]) - 1
+            _estado_hist()
+
+        def _agendar_hist():
+            if est["restaurando"]: return
+            if est["hist_job"]:
+                try: top.after_cancel(est["hist_job"])
+                except Exception: pass
+            try: est["hist_job"] = top.after(350, _registrar_hist)
+            except Exception: est["hist_job"] = None
+
+        def _gravar_pendente():
+            if est["hist_job"]:
+                try: top.after_cancel(est["hist_job"])
+                except Exception: pass
+                _registrar_hist()
+
+        def _reiniciar_hist():
+            if est["hist_job"]:
+                try: top.after_cancel(est["hist_job"])
+                except Exception: pass
+                est["hist_job"] = None
+            est["hist"] = [_instantaneo()]; est["hist_pos"] = 0
+            _estado_hist()
+
+        def _restaurar(foto):
+            est["restaurando"] = True
+            try:
+                atuais = [(t["arquivo"], t["alias"]) for t in est["tabelas"]]
+                if atuais == [(a, b) for a, b, *_ in foto["tabelas"]]:
+                    for t, (_a, _b, x, y, marc) in zip(est["tabelas"], foto["tabelas"]):
+                        cv.coords(t["win"], x, y)
+                        t["marcados"] = [m for m in marc if any(c["nome"] == m for c in t["campos"])]
+                        for c in t["campos"]: t["tree"].set(c["nome"], "ok", _texto_marca(t, c["nome"]))
+                else:
+                    for t in list(est["tabelas"]): _remover_tabela(t, redesenhar=False)
+                    for arq, alias, x, y, marc in foto["tabelas"]:
+                        cam = os.path.join(est["pasta"], arq)
+                        if os.path.exists(cam): _adicionar_tabela(cam, alias=alias, x=x, y=y, marcados=list(marc))
+                est["ligacoes"] = [dict(lg) for lg in foto["ligacoes"]]
+                est["conds"] = [dict(c) for c in foto["conds"]]
+                var_agr.set(foto["agrupar"]); var_dist.set(foto["distinto"]); var_lim.set(foto["limite"])
+                onde, qtd = _condicoes_para_sql(est["conds"])
+                var_qtd_txt.set(f" {_t('e')} ".join(_texto_cond(c) for c in est["conds"]
+                                                       if c.get("alvo") in ("qtd", "qtd_sql")))
+                var_qtd.set(qtd); var_where.set(onde)
+                est["sql_manual"] = foto["sql_manual"]
+                if est["sql_manual"]:
+                    est["gerando"] = True
+                    txt_sql.delete("1.0", tk.END); txt_sql.insert("1.0", foto["sql"]); txt_sql.edit_modified(False)
+                    est["gerando"] = False
+                _mudou()
+                _atualizar_regiao()
+            finally:
+                est["restaurando"] = False
+            est["sujo"] = True
+            _estado_regras(); _estado_hist()
+
+        def _desfazer():
+            _gravar_pendente()
+            if est["hist_pos"] <= 0: return
+            est["hist_pos"] -= 1; _restaurar(est["hist"][est["hist_pos"]])
+            status("Alteração desfeita.")
+
+        def _refazer():
+            _gravar_pendente()
+            if est["hist_pos"] >= len(est["hist"]) - 1: return
+            est["hist_pos"] += 1; _restaurar(est["hist"][est["hist_pos"]])
+            status("Alteração refeita.")
+
+        def _atalho_hist(e, func):
+            try:
+                w = top.focus_get()
+                if w is None or str(w.winfo_toplevel()) != str(self.root): return None
+                if isinstance(w, (tk.Entry, tk.Text, tk.Spinbox, ttk.Entry, ttk.Combobox)): return None
+                if not top.winfo_ismapped(): return None
+            except Exception: return None
+            func(); return "break"
+
+        def _arquivo_da_tabela(alias):
+            p_ = est["pasta"]
+            try: nomes = [f for f in os.listdir(p_) if f.lower().endswith((".dbf", ".dbc"))]
+            except Exception: return None
+            for f in nomes:
+                if os.path.splitext(f)[0].upper() == alias.upper(): return os.path.join(p_, f)
+            for f in nomes:
+                if _nome_tabela_dbc(os.path.join(p_, f), []).upper() == alias.upper(): return os.path.join(p_, f)
+            return None
+
+        def _aviso_sql_sem_desenho():
+            messagebox.showwarning("Aplicar no diagrama", _t(
+                "O diagrama tentou ser atualizado, mas a estrutura do SQL editado não tem representação nele ou "
+                "contém erros."), parent=top)
+
+        def _aplicar_no_diagrama():
+            sql = txt_sql.get("1.0", "end-1c")
+            tipos = {(t["alias"].upper(), c["nome"].upper()): c["tipo"] for t in est["tabelas"] for c in t["campos"]}
+            if not _sql_sintaxe_ok(sql):
+                _log("Aplicar no diagrama: o SQL editado tem erro de sintaxe.")
+                _aviso_sql_sem_desenho(); txt_sql.focus_set()
+                return False
+            try: d = _sql_para_desenho(sql, tipos)
+            except ValueError as ex:
+                _log(f"Aplicar no diagrama: {ex}")
+                _aviso_sql_sem_desenho(); txt_sql.focus_set()
+                return False
+            por_alias = {t["alias"].upper(): t for t in est["tabelas"]}
+            faltam = []
+            novos = []
+            for al in d["tabelas"]:
+                if al.upper() in por_alias: continue
+                cam = _arquivo_da_tabela(al)
+                if cam: novos.append((al, cam))
+                else: faltam.append(al)
+            if faltam:
+                messagebox.showwarning("Aplicar no diagrama",
+                                       _t("Estas tabelas do SQL não estão no diagrama nem na pasta:") + "\n\n" +
+                                       "\n".join(faltam), parent=top)
+                return False
+            _gravar_pendente()
+            est["restaurando"] = True
+            ignorados = list(d["ignorados"])
+            try:
+                usados = {al.upper() for al in d["tabelas"]}
+                for t in list(est["tabelas"]):
+                    if t["alias"].upper() not in usados: _remover_tabela(t, redesenhar=False)
+                for al, cam in novos: _adicionar_tabela(cam, alias=al.upper())
+                por_alias = {t["alias"].upper(): t for t in est["tabelas"]}
+
+                def _campo_ok(al, cp):
+                    t = por_alias.get(str(al).upper())
+                    if not t: return None, None
+                    c = next((x["nome"] for x in t["campos"] if x["nome"].upper() == str(cp).upper()), None)
+                    return t, c
+                for t in est["tabelas"]: t["marcados"] = []
+                for al, cp in d["selecao"]:
+                    t, c = _campo_ok(al, cp)
+                    if not c: ignorados.append(f"{al}.{cp}"); continue
+                    if c not in t["marcados"]: t["marcados"].append(c)
+                for t in est["tabelas"]:
+                    for c in t["campos"]: t["tree"].set(c["nome"], "ok", _texto_marca(t, c["nome"]))
+                ligs = []
+                for lg in d["ligacoes"]:
+                    ta, ca = _campo_ok(lg["a"], lg["ca"]); tb, cb = _campo_ok(lg["b"], lg["cb"])
+                    if not ca or not cb:
+                        ignorados.append(f"{lg['a']}.{lg['ca']} = {lg['b']}.{lg['cb']}"); continue
+                    ligs.append({"a": ta["alias"], "ca": ca, "b": tb["alias"], "cb": cb, "tipo": lg["tipo"]})
+                est["ligacoes"] = ligs
+                conds = []
+                for c in d["condicoes"]:
+                    if c.get("alvo") == "campo":
+                        t, cp = _campo_ok(c["tabela"], c["campo"])
+                        if not cp:
+                            conds.append({"alvo": "sql", "sql": _cond_expr(c), "conector": c.get("conector", "AND")})
+                            continue
+                        c = dict(c, tabela=t["alias"], campo=cp)
+                    conds.append(c)
+                if conds: conds[0] = dict(conds[0], conector="AND")
+                est["conds"] = conds
+                var_agr.set(bool(d["agrupar"])); var_dist.set(bool(d["distinto"])); var_lim.set(d["limite"] or "0")
+                onde, qtd = _condicoes_para_sql(est["conds"])
+                var_qtd_txt.set(f" {_t('e')} ".join(_texto_cond(c) for c in est["conds"]
+                                                       if c.get("alvo") in ("qtd", "qtd_sql")))
+                var_qtd.set(qtd); var_where.set(onde)
+                est["sql_manual"] = bool(ignorados)
+            finally:
+                est["restaurando"] = False
+            _mudou(); _atualizar_regiao(); _estado_regras()
+            if ignorados and txt_sql.get("1.0", "end-1c") != sql:
+                est["gerando"] = True
+                txt_sql.delete("1.0", tk.END); txt_sql.insert("1.0", sql); txt_sql.edit_modified(False)
+                est["gerando"] = False
+                _estado_sql()
+            top.after(120, _desenhar_ligacoes)
+            if ignorados:
+                _log("Aplicar no diagrama, partes de fora: " + " | ".join(ignorados))
+                _aviso_sql_sem_desenho(); txt_sql.focus_set()
+                status("SQL aplicado ao diagrama, com partes de fora.", "#E65100")
+            else:
+                status("SQL aplicado ao diagrama.", "#2E7D32")
+            return True
+
+
+        def _df_dbf(caminho):
+            st = os.stat(caminho); chave = os.path.normcase(caminho)
+            c = est["cache_df"].get(chave)
+            if c and c[0] == st.st_mtime and c[1] == st.st_size: return c[2]
+            df = _ler_dbf_dataframe(caminho)
+            est["cache_df"][chave] = (st.st_mtime, st.st_size, df)
+            return df
+
+        def _travar(sim):
+            est["rodando"] = sim
+            for b in (b_exec, b_valid, b_salvar_res): b.config(state="disabled" if sim else "normal")
+            if not sim: b_salvar_res.config(state="normal" if est["colunas"] else "disabled")
+            top.config(cursor="watch" if sim else "")
+
+        def _bombear():
+            try:
+                while True: fila.get_nowait()()
+            except _fila_mod.Empty: pass
+            except Exception as ex_: _log(f"Análises cruzadas: {ex_}")
+            try:
+                if est["rodando"] or not fila.empty(): top.after(80, _bombear)
+            except Exception: pass
+
+        def _executar(modo="tela", destino=None):
+            if est["rodando"]: return
+            sql = txt_sql.get("1.0", "end-1c")
+            if not est["tabelas"]:
+                messagebox.showinfo("Análises cruzadas", "Coloque pelo menos uma tabela na área de desenho.", parent=top); return
+            ok, msg = _validar_sql_leitura(sql)
+            if not ok:
+                messagebox.showwarning("Análises cruzadas", msg, parent=top); return
+            if modo == "tela" and not est["sql_manual"] and "CROSS JOIN" in sql.upper():
+                if not messagebox.askyesno("Análises cruzadas", "Há tabelas sem ligação: o resultado combina cada "
+                                                                "registro de uma com todos os da outra e pode ficar enorme.\n\n"
+                                                                "Executar mesmo assim?", icon="warning", parent=top):
+                    return
+            mapa = {t["alias"]: t["caminho"] for t in est["tabelas"]}
+            usadas = _sql_tabelas_usadas(sql, mapa) or mapa
+            s = _sql_sem_ponto_virgula(sql)
+            _travar(True); status("Lendo os arquivos…", "#1565C0")
+
+            def tarefa():
+                t0 = time.time(); con = None; fase = {"sql": False}
+                try:
+                    dbcs = {a: c for a, c in usadas.items() if c.lower().endswith(".dbc")}
+                    dbfs = {a: c for a, c in usadas.items() if not c.lower().endswith(".dbc")}
+                    frames = {}
+                    for a, c in dbfs.items():
+                        fila.put(lambda a=a: status(f"Lendo {a}…", "#1565C0"))
+                        frames[a] = _df_dbf(c)
+                    con = _sql_preparar_conexao(dbcs, ao_converter=lambda n: fila.put(
+                        lambda: status(f"Convertendo {n} DBC(s) para Parquet…", "#1565C0")))
+                    for a, df in frames.items(): con.register(a, df)
+                    fila.put(lambda: status("Executando…", "#1565C0"))
+                    fase["sql"] = True
+                    if modo == "validar":
+                        con.execute("EXPLAIN " + s); res = None
+                    elif modo == "exportar":
+                        res = con.execute(s).df()
+                    else:
+                        cur = con.execute(s)
+                        res = ([d[0] for d in cur.description], cur.fetchmany(SQL_LIMITE_TELA + 1))
+                    dt = time.time() - t0
+                    fila.put(lambda: _fim(modo, res, dt, destino))
+                except Exception as ex:
+                    m_ = str(ex); no_sql = fase["sql"]
+                    fila.put(lambda: _erro(m_, no_sql))
+                finally:
+                    if con is not None:
+                        try: con.close()
+                        except Exception: pass
+            threading.Thread(target=tarefa, daemon=True).start()
+            top.after(80, _bombear)
+
+        def _erro(m_, no_sql=True):
+            _travar(False); status("Erro no SQL.", "#C62828")
+            detalhe = re.sub(r"\s+", " ", m_)[:900]
+            _log("Análises cruzadas, erro ao executar: " + detalhe)
+            if not _sql_aberto(): _mostrar_sql(True, guardar=False)
+            texto = _t("Seu código SQL possui erro!") if no_sql else detalhe
+            messagebox.showerror("Análises cruzadas", texto, parent=top)
+
+        def _fim(modo, res, dt, destino):
+            if modo == "validar":
+                _travar(False); status(f"✔ SQL válido ({dt:.1f} s).", "#2E7D32"); return
+            if modo == "exportar":
+                _travar(False)
+                try:
+                    _gravar_df_arquivo(res, destino)
+                except Exception as ex:
+                    status("Não foi possível salvar o resultado.", "#C62828")
+                    messagebox.showerror("Salvar resultado", str(ex), parent=top); return
+                status(f"✔ {len(res):,} linha(s) gravadas em {os.path.basename(destino)}".replace(",", "."), "#2E7D32")
+
+                def _abrir_a():
+                    try: os.startfile(destino)
+                    except Exception as ex_: messagebox.showerror("Erro", str(ex_), parent=top)
+
+                def _abrir_p():
+                    try: os.startfile(os.path.dirname(os.path.abspath(destino)))
+                    except Exception as ex_: messagebox.showerror("Erro", str(ex_), parent=top)
+                try: self._mostrar_sucesso_export(destino, _abrir_a, _abrir_p, parent=top)
+                except Exception: pass
+                return
+            cols, linhas = res
+            mais = len(linhas) > SQL_LIMITE_TELA
+            linhas = linhas[:SQL_LIMITE_TELA]
+            est["colunas"] = list(cols); est["linhas"] = linhas
+            tv_res.delete(*tv_res.get_children())
+            ids = [f"c{i}" for i in range(len(cols))]
+            tv_res["columns"] = ids
+            larg = [max(70, min(320, len(str(c)) * 8 + 20)) for c in cols]
+            for l in linhas[:200]:
+                for i, v in enumerate(l): larg[i] = max(larg[i], min(320, len(str(v)) * 7 + 16))
+            for i, c in enumerate(cols):
+                num = bool(linhas) and isinstance(linhas[0][i], (int, float)) and not isinstance(linhas[0][i], bool)
+                tv_res.heading(ids[i], text=str(c)); tv_res.column(ids[i], width=larg[i], stretch=False, anchor="e" if num else "w")
+            for k, l in enumerate(linhas):
+                vals = [formatar_br(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else ("" if v is None else str(v))
+                        for v in l]
+                tv_res.insert("", "end", values=vals, tags=("par" if k % 2 == 0 else "impar",))
+            _travar(False)
+            b_cp_res.config(state="normal" if cols else "disabled")
+            b_salvar_res.config(state="normal" if cols else "disabled")
+            n_txt = f"{len(linhas):,}".replace(",", "."); lim_txt = f"{SQL_LIMITE_TELA:,}".replace(",", ".")
+            if mais: txt = f"✔ {n_txt} linha(s) em {dt:.1f} s — mostrando só as primeiras {lim_txt}; use Salvar resultado para ter tudo"
+            else: txt = f"✔ {n_txt} linha(s) em {dt:.1f} s"
+            status(txt, "#2E7D32")
+
+        def _copiar_res():
+            if not est["colunas"]: return
+            def _v(v):
+                if v is None: return ""
+                if isinstance(v, float): return formatar_br(v)
+                return str(v).replace("\t", " ").replace("\n", " ")
+            linhas = ["\t".join(str(c) for c in est["colunas"])] + ["\t".join(_v(v) for v in l) for l in est["linhas"]]
+            top.clipboard_clear(); top.clipboard_append("\n".join(linhas))
+            status(f"✔ {len(est['linhas']):,} linha(s) copiada(s) com os títulos.".replace(",", "."), "#2E7D32")
+
+        def _salvar_res_como(ext):
+            nome = re.sub(r"[^\w\- ]", "_", (cb_ctx.get() or "analise_cruzada"))[:60] or "analise_cruzada"
+            tipos = {".xlsx": ("Excel", "*.xlsx"), ".csv": ("CSV (;)", "*.csv"),
+                     ".txt": ("Texto (colunas alinhadas com espaços)", "*.txt")}
+            p = self._pedir_arquivo_exportacao(parent=top, title="Salvar resultado", defaultextension=ext,
+                                               initialfile=nome, filetypes=[tipos[ext]])
+            if p:
+                if not p.lower().endswith(ext): p += ext
+                _executar("exportar", p)
+
+        m_salvar = tk.Menu(top, tearoff=0)
+        m_salvar.add_command(label="📗 Excel (.xlsx)", command=lambda: _salvar_res_como(".xlsx"))
+        m_salvar.add_command(label="📑 CSV, separado por ponto e vírgula (.csv)", command=lambda: _salvar_res_como(".csv"))
+        m_salvar.add_command(label="📄 Texto com colunas alinhadas por espaços (.txt)", command=lambda: _salvar_res_como(".txt"))
+
+        def _salvar_res():
+            try: m_salvar.tk_popup(b_salvar_res.winfo_rootx(), b_salvar_res.winfo_rooty() + b_salvar_res.winfo_height())
+            finally: m_salvar.grab_release()
+
+        def _contextos_visiveis():
+            est["contextos"] = sorted((a for a in _ler_analises() if _analise_visivel(a)),
+                                      key=lambda a: _normalizar_texto(a.get("nome", "")))
+            return est["contextos"]
+
+        def _encher_ctx(selecionar_id=None):
+            itens = _contextos_visiveis()
+            cb_ctx["values"] = [a["nome"] for a in itens]
+            alvo = next((a["nome"] for a in itens if a.get("id") == (selecionar_id or est["ctx_id"])), None)
+            if alvo: cb_ctx.set(alvo)
+            else:
+                cb_ctx.set(""); est["ctx_id"] = None
+            _info_ctx()
+
+        def _ctx_atual():
+            return next((a for a in _ler_analises() if a.get("id") == est["ctx_id"]), None) if est["ctx_id"] else None
+
+        def _info_ctx():
+            a = _ctx_atual()
+            if not a:
+                lbl_ctx.config(text="(análise nova, ainda não salva)" if est["tabelas"] else ""); return
+            sit = "🔒 privada" if a.get("privado") else "🌐 pública"
+            lbl_ctx.config(text=f"{sit} · salva em {a.get('atualizado')}" if a.get("atualizado") else sit)
+
+        def _dados_contexto():
+            return {"pasta": est["pasta"],
+                    "tabelas": [{"arquivo": t["arquivo"], "alias": t["alias"], "x": int(_pos_caixa(t)[0]),
+                                 "y": int(_pos_caixa(t)[1]), "marcados": list(t["marcados"])} for t in est["tabelas"]],
+                    "ligacoes": [dict(lg) for lg in est["ligacoes"]], "condicoes": [dict(c) for c in est["conds"]],
+                    "filtro": var_where.get(),
+                    "filtro_qtd": var_qtd.get(), "filtro_qtd_texto": var_qtd_txt.get(),
+                    "agrupar": bool(var_agr.get()), "distinto": bool(var_dist.get()), "limite": var_lim.get(),
+                    "sql": txt_sql.get("1.0", "end-1c") if est["sql_manual"] else "",
+                    "atualizado": datetime.now().strftime("%d/%m/%Y %H:%M"), "atualizado_por": _usuario_atual()}
+
+        def _salvar_ctx(como=False):
+            if not est["tabelas"]:
+                messagebox.showinfo("Salvar análise", "Coloque pelo menos uma tabela na área antes de salvar.", parent=top)
+                return
+            atual = None if como else _ctx_atual()
+            if atual is None:
+                sug = _separar_nome_consulta(cb_ctx.get())[1] if como and cb_ctx.get() else ""
+                nome, priv = _pedir_nome_consulta(top, "Salvar análise", sug, retornar_privado=True)
+                if not nome: return
+                visiveis = _contextos_visiveis()
+                igual = next((a for a in visiveis if _normalizar_texto(a["nome"]) == _normalizar_texto(nome)), None)
+                if igual and not messagebox.askyesno("Salvar análise", f"Já existe '{nome}'. Substituir?", parent=top):
+                    return
+                novo = {"id": igual["id"] if igual else uuid.uuid4().hex, "nome": nome,
+                        "criador": (igual or {}).get("criador") or _usuario_atual(),
+                        "privado": _usuario_atual() if priv else ""}
+                novo.update(_dados_contexto())
+
+                def _f(lista):
+                    return [a for a in lista if a.get("id") != novo["id"]] + [novo]
+                alvo_id = novo["id"]
+            else:
+                dados = _dados_contexto()
+
+                def _f(lista):
+                    return [({**a, **dados} if a.get("id") == atual["id"] else a) for a in lista]
+                alvo_id = atual["id"]
+            try: _alterar_analises(_f)
+            except Exception as ex:
+                messagebox.showerror("Salvar análise", f"Não foi possível salvar:\n{ex}", parent=top); return
+            est["ctx_id"] = alvo_id; est["sujo"] = False
+            _encher_ctx(alvo_id)
+            status(f"✔ Análise '{cb_ctx.get()}' salva.", "#2E7D32")
+
+        def _abrir_ctx(_=None):
+            nome = cb_ctx.get()
+            a = next((x for x in est["contextos"] if x.get("nome") == nome), None)
+            if not a: return
+            if est["sujo"] and est["tabelas"] and a.get("id") != est["ctx_id"]:
+                if not messagebox.askyesno("Análises cruzadas", "Descartar as alterações da área de desenho?", parent=top):
+                    _encher_ctx(); return
+            if not _definir_pasta(a.get("pasta", "")):
+                _encher_ctx(); return
+            _limpar_area()
+            faltam = []
+            for tb in a.get("tabelas", []):
+                cam = os.path.join(est["pasta"], tb.get("arquivo", ""))
+                if not os.path.exists(cam): faltam.append(tb.get("arquivo", "")); continue
+                _adicionar_tabela(cam, alias=tb.get("alias"), x=tb.get("x"), y=tb.get("y"), marcados=tb.get("marcados", []))
+            aliases = {t["alias"] for t in est["tabelas"]}
+            est["ligacoes"] = [dict(lg) for lg in a.get("ligacoes", []) if lg.get("a") in aliases and lg.get("b") in aliases]
+            var_agr.set(bool(a.get("agrupar"))); var_dist.set(bool(a.get("distinto")))
+            var_lim.set(str(a.get("limite", "0") or "0"))
+            est["conds"] = _condicoes_salvas(a, {(t["alias"].upper(), c["nome"].upper()): c["tipo"]
+                                                  for t in est["tabelas"] for c in t["campos"]})
+            onde_, qtd_ = _condicoes_para_sql(est["conds"])
+            var_qtd_txt.set(f" {_t('e')} ".join(_texto_cond(c) for c in est["conds"] if c.get("alvo") in ("qtd", "qtd_sql")))
+            var_qtd.set(qtd_); var_where.set(onde_)
+            est["sql_manual"] = bool(a.get("sql"))
+            if est["sql_manual"]:
+                est["gerando"] = True
+                txt_sql.delete("1.0", tk.END); txt_sql.insert("1.0", a["sql"]); txt_sql.edit_modified(False)
+                est["gerando"] = False
+            est["ctx_id"] = a.get("id")
+            _mudou(); est["sujo"] = False; _info_ctx()
+            _estado_regras(); _reiniciar_hist()
+            top.after(120, _desenhar_ligacoes)
+            if faltam:
+                lista_f = "\n".join(faltam)
+                messagebox.showwarning("Abrir análise", f"Arquivos não encontrados na pasta (ficaram de fora):\n\n{lista_f}",
+                                       parent=top)
+            status(f"Análise '{a.get('nome')}' aberta.", "#2E7D32")
+
+        def _editar_ctx():
+            a = _ctx_atual()
+            if not a:
+                messagebox.showinfo("Editar análise", "Abra ou salve uma análise primeiro.", parent=top); return
+            eh_priv = bool(a.get("privado")); sou_criador = _mesmo_usuario(a.get("criador"), _usuario_atual())
+            j = tk.Toplevel(top, bg=COR_FUNDO); j.title("Editar análise"); j.transient(top); j.grab_set()
+            tk.Label(j, text="✎ Editar análise", font=("Arial", 12, "bold"), fg="#1976D2", bg=COR_FUNDO).pack(anchor="w", padx=24, pady=(16, 8))
+            campos = _campos_nome_consulta(j, a["nome"], privado=eh_priv, permitir_privado=eh_priv or (pode_privado and sou_criador),
+                                           dica_privado="Marcado: a análise fica com o identificador Particular e só você a vê.\n"
+                                                        "Desmarcado: é publicada com o identificador escolhido.")
+            campos.pack(anchor="w", padx=24)
+            if pode_privado and not eh_priv and not sou_criador:
+                tk.Label(j, text="Só quem criou a análise pode torná-la privada.", font=("Arial", 9, "italic"),
+                         fg="#757575", bg=COR_FUNDO).pack(anchor="w", padx=24, pady=(6, 0))
+
+            def ok(_=None):
+                nome = campos.obter().strip(); priv = campos.privado()
+                if not nome: return
+                if any(_normalizar_texto(x["nome"]) == _normalizar_texto(nome) and x.get("id") != a["id"]
+                       for x in _contextos_visiveis()):
+                    messagebox.showwarning("Editar análise", f"Já existe '{nome}'.", parent=j); return
+
+                def _f(lista):
+                    return [({**x, "nome": nome, "privado": _usuario_atual() if priv else "",
+                              "criador": x.get("criador") or _usuario_atual()} if x.get("id") == a["id"] else x)
+                            for x in lista]
+                _alterar_analises(_f); j.destroy(); _encher_ctx(a["id"])
+                if eh_priv and not priv: status(f"✔ '{nome}' publicada: agora aparece para todos.", "#2E7D32")
+                elif priv and not eh_priv: status(f"✔ '{nome}' agora é privada: só você a vê.", "#2E7D32")
+            campos.entrada.bind("<Return>", ok); j.bind("<Escape>", lambda e: j.destroy())
+            fbj = tk.Frame(j, bg=COR_FUNDO); fbj.pack(pady=14)
+            tk.Button(fbj, text="Cancelar", command=j.destroy, bg="#9E9E9E", fg="white", width=12).pack(side="left", padx=6)
+            tk.Button(fbj, text="✓ Salvar", command=ok, bg="#4CAF50", fg="white", font=("Arial", 10, "bold"),
+                      width=12).pack(side="left", padx=6)
+            centralizar(j, top)
+
+        def _compartilhar_ctx():
+            a = _ctx_atual()
+            if not a or not a.get("privado"):
+                messagebox.showinfo("Compartilhar", "Só análises privadas (Particular) são compartilhadas como cópia.\n"
+                                                    "As públicas já aparecem para todos.", parent=top); return
+            usuarios = _usuarios_conhecidos()
+            if not usuarios:
+                messagebox.showinfo("Compartilhar", "Nenhum outro usuário usou o TabWon nesta pasta ainda.", parent=top); return
+            esc = _escolher_usuarios(top, "Compartilhar uma cópia", f"Cada usuário escolhido recebe uma cópia privada de\n"
+                                                                     f"'{a['nome']}'. A sua análise continua igual.", usuarios)
+            if not esc: return
+
+            def _f(lista):
+                novos = list(lista)
+                for u in esc:
+                    ocup = [x["nome"] for x in novos if not x.get("privado") or _mesmo_usuario(x.get("privado"), u)]
+                    novos.append({**a, "id": uuid.uuid4().hex, "nome": _nome_livre(_nome_privado(a["nome"]), ocup),
+                                  "privado": u, "criador": _usuario_atual()})
+                return novos
+            _alterar_analises(_f)
+            status(f"✔ Cópia enviada para {len(esc)} usuário(s).", "#2E7D32")
+
+        def _excluir_ctx():
+            a = _ctx_atual()
+            if not a: return
+            if not messagebox.askyesno("Excluir análise salva", f"Excluir a análise salva '{a['nome']}'?\n"
+                                                           "Os arquivos DBF não são alterados.", parent=top):
+                return
+            _alterar_analises(lambda lista: [x for x in lista if x.get("id") != a["id"]])
+            est["ctx_id"] = None; _encher_ctx()
+            status("Análise salva excluída.")
+
+        def _novo_ctx():
+            if est["sujo"] and est["tabelas"] and not messagebox.askyesno("Nova análise",
+                                                                          "Descartar as alterações da área de desenho?", parent=top):
+                return
+            _limpar_area(); est["ctx_id"] = None; _encher_ctx()
+
+        def _montar_menu_ctx():
+            m_ctx.delete(0, "end")
+            a = _ctx_atual()
+            m_ctx.add_command(label="🆕 Nova análise (limpar a área)", command=_novo_ctx)
+            m_ctx.add_command(label="💾 Salvar como…", command=lambda: _salvar_ctx(True))
+            m_ctx.add_separator()
+            m_ctx.add_command(label="✎ Editar nome e privacidade…", command=_editar_ctx, state="normal" if a else "disabled")
+            m_ctx.add_command(label="👥 Compartilhar uma cópia…", command=_compartilhar_ctx,
+                              state="normal" if a and a.get("privado") else "disabled")
+            if pode_excluir:
+                m_ctx.add_command(label="🗑 Excluir análise salva", command=_excluir_ctx, state="normal" if a else "disabled")
+        def _abrir_menu_ctx():
+            _montar_menu_ctx()
+            try: m_ctx.tk_popup(mb_ctx.winfo_rootx(), mb_ctx.winfo_rooty() + mb_ctx.winfo_height())
+            finally: m_ctx.grab_release()
+        mb_ctx.config(command=_abrir_menu_ctx)
+
+        def _pode_sair():
+            if est["sujo"] and est["tabelas"]:
+                r = _dialogo("Análises cruzadas", "Salvar a análise antes de sair?",
+                             [("💾 Salvar", "s"), ("Não salvar", "n"), ("Cancelar", None)], "question", top, 0, None)
+                if r is None: return False
+                if r == "s":
+                    _salvar_ctx()
+                    if est["sujo"]: return False
+            return True
+
+        def _sair():
+            est["fechar"] = True
+            try:
+                for seq_ in list(self.root.bind_all()):
+                    if seq_ not in atalhos_salvos and seq_ not in ("<<PrevWindow>>", "<<NextWindow>>", "<Key-F10>", "<Alt-Key>"):
+                        self.root.tk.call("bind", "all", seq_, "")
+                for seq_, scr in atalhos_salvos.items(): self.root.tk.call("bind", "all", seq_, scr)
+            except Exception as ex_: _log(f"Análises cruzadas, atalhos: {ex_}")
+            try:
+                if protocolo_ant: self.root.protocol("WM_DELETE_WINDOW", lambda: self.root.tk.call(protocolo_ant))
+                self.root.title(titulo_ant)
+            except Exception: pass
+            self._janela_analises = None
+            try: top.destroy()
+            except Exception: pass
+            try: self.root.focus_force()
+            except Exception: pass
+
+        def _fechar():
+            if est["rodando"]:
+                messagebox.showinfo("Análises cruzadas", "Aguarde a execução terminar.", parent=top); return
+            if _pode_sair(): _sair()
+
+        def _fechar_programa():
+            if _pode_sair():
+                _sair()
+                try: self.root.tk.call(protocolo_ant)
+                except Exception: self.root.destroy()
+
+        def _add_selecionado(_=None):
+            it = tv_arq.focus()
+            if not it: return
+            if tv_arq.parent(it): it = tv_arq.parent(it)
+            _adicionar_tabela(it)
+        b_pasta.config(command=_escolher_pasta)
+        b_add.config(command=_add_selecionado)
+        tv_arq.bind("<Double-1>", lambda e: (_add_selecionado(), "break")[1] if tv_arq.identify_row(e.y) else None)
+        tv_arq.bind("<<TreeviewOpen>>", _abrir_no)
+        tv_arq.bind("<Return>", _add_selecionado)
+        var_filtro.trace_add("write", _listar_arquivos)
+        for v in (var_where, var_lim, var_qtd): v.trace_add("write", _mudou)
+        var_agr.trace_add("write", _mudou); var_dist.trace_add("write", _mudou)
+        txt_sql.bind("<<Modified>>", _sql_editado)
+        b_voltar_sql.config(command=_voltar_sql)
+        b_aplicar_sql.config(command=_aplicar_no_diagrama)
+        b_desfazer.config(command=_desfazer); b_refazer.config(command=_refazer)
+        for seq_ in ("<Control-z>", "<Control-Z>"): self.root.bind_all(seq_, lambda e: _atalho_hist(e, _desfazer))
+        for seq_ in ("<Control-y>", "<Control-Y>"): self.root.bind_all(seq_, lambda e: _atalho_hist(e, _refazer))
+        b_lig.config(command=_janela_ligacoes)
+        b_exec.config(command=lambda: _executar("tela")); b_valid.config(command=lambda: _executar("validar"))
+        b_cp_sql.config(command=lambda: (top.clipboard_clear(), top.clipboard_append(txt_sql.get("1.0", "end-1c")),
+                                         status("SQL copiado.")))
+        b_cp_res.config(command=_copiar_res); b_salvar_res.config(command=_salvar_res)
+        b_salvar_ctx.config(command=lambda: _salvar_ctx(False))
+        cb_ctx.bind("<<ComboboxSelected>>", _abrir_ctx)
+        cb_ctx.configure(postcommand=lambda: self._preparar_popdown(
+            cb_ctx, lambda i, v, vals: _cor_entrada_consulta(est["contextos"][i]) if i < len(est.get("contextos") or []) else None))
+        self.root.bind_all("<F5>", lambda e: _executar("tela"))
+        if protocolo_ant: self.root.protocol("WM_DELETE_WINDOW", _fechar_programa)
+        b_casa.config(command=_fechar)
+        cv.bind("<Configure>", lambda e: _atualizar_regiao())
+        _adicionar_tooltip(mb_ctx, "Nova análise, salvar como, editar nome e privacidade, compartilhar ou excluir a análise salva")
+        _encher_ctx()
+        _mostrar_sql(bool((self._prefs or {}).get("analises_painel_sql_aberto", True)), guardar=False)
+        pasta_ini = (self._prefs or {}).get("analises_pasta")
+        if pasta_ini and os.path.isdir(pasta_ini): _definir_pasta(pasta_ini, avisar=False)
+        _mudou(); est["sujo"] = False
+        _estado_regras(); _reiniciar_hist()
+        top.focus_set()
+        top._api = {"fechar": _fechar, "sair": _sair, "definir_pasta": _definir_pasta, "adicionar": _adicionar_tabela, "est": est, "sql": txt_sql,
+                    "executar": _executar, "tv_res": tv_res, "salvar_ctx": _salvar_ctx, "cb_ctx": cb_ctx,
+                    "abrir_ctx": _abrir_ctx, "alternar": _alternar_campo, "mudou": _mudou, "status": lbl_st,
+                    "copiar_res": _copiar_res, "tv_arq": tv_arq, "editar_ctx": _editar_ctx, "voltar_sql": _voltar_sql,
+                    "agrupar": var_agr, "filtro": var_where, "aviso": lbl_aviso, "compartilhar_ctx": _compartilhar_ctx,
+                    "excluir_ctx": _excluir_ctx, "novo_ctx": _novo_ctx, "canvas": cv, "mostrar_sql": _mostrar_sql,
+                    "fs2": fs2, "b_tog_sql": b_tog_sql, "sql_aberto": _sql_aberto, "b_cond": b_cond,
+                    "condicao": _janela_condicao, "qtd": var_qtd, "condicoes": _janela_condicoes, "conds": lambda: est["conds"],
+                    "desfazer": _desfazer, "refazer": _refazer, "b_desfazer": b_desfazer, "b_refazer": b_refazer,
+                    "limpar_filtros": _limpar_filtro, "b_limpar_filtros": b_limpar_filtros,
+                    "aplicar_sql": _aplicar_no_diagrama, "b_aplicar_sql": b_aplicar_sql, "b_voltar_sql": b_voltar_sql,
+                    "registrar_hist": _gravar_pendente, "b_cp_sql": b_cp_sql, "lim": var_lim, "distinto": var_dist}
+        return top
+
+    def _itens_menu_extra(self):
+        cfg_m = getattr(self, "_cfg", {}).get("menu", {})
+        ok = lambda k: bool(cfg_m.get(k, True))
+        return [
+            [("config", "⚙ Configurações", self.abrir_modal_configuracoes, "G", True),
+             ("recentes", "🕘 Últimas pesquisas", self.abrir_recentes, "U", True)],
+            [("def", "📄 Editar / Criar DEF", self.abrir_editor_def, "D", ok("editores")),
+             ("cnv", "🗂 Editar / Criar CNV", self.abrir_editor_cnv, "V", ok("editores")),
+             ("conversor", "⟺ DBF ⟺ DBC", self.abrir_conversor_dbf_dbc, "B", ok("conversor"))],
+            [("lote", "▶▶ Consultas em lote", self.abrir_lote, "L", True),
+             ("analises", "🔀 Análises cruzadas", self.abrir_analises_cruzadas, "A", ok("analises")),
+             ("estrutura", "🧾 Ver estrutura DBF", self.abrir_estrutura_dbf, "T", ok("estruturadbf")),
+             ("consultor", "🧮 Consultor SQL", self.abrir_consultor_sql, "Q", ok("consultorsql"))],
+            [("relatorio", "⚠ Relatório de problema", self.gerar_relatorio_problema, "R", True),
+             ("atalhos", "⌨ Atalhos de teclado", self.abrir_atalhos, "K", True),
+             ("novidades", "📜 Novidades da versão", self.abrir_novidades, "N", True),
+             ("sobre", "ℹ Sobre", self._abrir_sobre, "I", True),
+             ("ajuda", "📖 Ajuda", self._abrir_ajuda, "H", True)],
+        ]
+
+    def _atalho_menu(self, chave):
+        if not self._na_tela_principal(): return None
+        if chave == "menu":
+            try: self._abrir_menu_extra()
+            except Exception as ex: _log(f"Atalho menu: {ex}")
+            return "break"
+        for grupo in self._itens_menu_extra():
+            for k, _rot, cmd, _tecla, ativo in grupo:
+                if k == chave:
+                    if ativo:
+                        try: cmd()
+                        except Exception as ex: _log(f"Atalho {chave}: {ex}")
+                    return "break"
+        return None
 
     def _abrir_menu_extra(self, event=None):
         m = tk.Menu(self.root, tearoff=0, font=("Arial", 11))
-        m.add_command(label="⚙ Configurações", command=self.abrir_modal_configuracoes)
-        m.add_command(label="🕘 Últimas pesquisas", command=self.abrir_recentes)
-        m.add_separator()
-        cfg_m = getattr(self, "_cfg", {}).get("menu", {})
-        if cfg_m.get("editores", True):
-            m.add_command(label="📄 Editar / Criar DEF", command=self.abrir_editor_def)
-            m.add_command(label="🗂 Editar / Criar CNV", command=self.abrir_editor_cnv)
-        if cfg_m.get("consultorsql", True):
-            m.add_command(label="🧮 Consultor SQL", command=self.abrir_consultor_sql)
-        if cfg_m.get("conversor", True):
-            m.add_command(label="⟺ DBF ⟺ DBC", command=self.abrir_conversor_dbf_dbc)
-        if cfg_m.get("editores", True) or cfg_m.get("consultorsql", True) or cfg_m.get("conversor", True):
-            m.add_separator()
-        m.add_command(label="▶▶ Rodar consultas em lote", command=self.abrir_lote, accelerator="Ctrl+Shift+L")
-        m.add_command(label="⚠ Relatório de problema", command=self.gerar_relatorio_problema)
-        m.add_separator()
-        m.add_command(label="⌨ Atalhos de teclado", command=self.abrir_atalhos, accelerator="F1")
-        m.add_command(label="📜 Novidades da versão", command=self.abrir_novidades)
-        m.add_command(label="ℹ Sobre", command=self._abrir_sobre)
-        m.add_command(label="📖 Ajuda", command=self._abrir_ajuda)
+        primeiro = True
+        for grupo in self._itens_menu_extra():
+            itens = [x for x in grupo if x[4]]
+            if not itens: continue
+            if not primeiro: m.add_separator()
+            primeiro = False
+            for _k, rot, cmd, tecla, _ativo in itens:
+                m.add_command(label=rot, command=cmd, accelerator=f"Ctrl+Shift+{tecla}")
         try:
             m.tk_popup(self.btn_menu_extra.winfo_rootx(),
                        self.btn_menu_extra.winfo_rooty() + self.btn_menu_extra.winfo_height())
@@ -12659,22 +16651,37 @@ class TabWonApp:
         tk.Label(top, text="🕘  Últimas pesquisas", font=("Arial", 12, "bold"), bg="#1976D2", fg="white",
                  anchor="w", padx=10, pady=6).pack(fill="x")
         corpo = tk.Frame(top, bg=COR_FUNDO, padx=12, pady=10); corpo.pack(fill="both", expand=True)
-        tk.Label(corpo, text="As 10 últimas tabulações, com todos os ajustes e gráficos. Executar leva direto ao "
-                             "resultado.", bg=COR_FUNDO, fg="#555555", font=("Arial", 9), anchor="w").pack(fill="x", pady=(0, 6))
+        tk.Label(corpo, text=f"As {_ORG.get('recentes', 100)} últimas tabulações, com todos os ajustes e gráficos. "
+                             "Executar leva direto ao resultado.", bg=COR_FUNDO, fg="#555555", font=("Arial", 9), anchor="w").pack(fill="x", pady=(0, 6))
+        ff = tk.Frame(corpo, bg=COR_FUNDO); ff.pack(fill="x", pady=(0, 6))
+        tk.Label(ff, text="🔎 Filtrar:", bg=COR_FUNDO, font=("Arial", 9)).pack(side="left")
+        var_filtro = tk.StringVar()
+        ent_filtro = tk.Entry(ff, textvariable=var_filtro, font=("Arial", 10))
+        ent_filtro.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        _adicionar_tooltip(ent_filtro, "Mostra só as pesquisas cuja data, DEF ou consulta contenham o texto digitado")
+        lbl_qtd = tk.Label(ff, text="", bg=COR_FUNDO, fg="#757575", font=("Arial", 8))
+        lbl_qtd.pack(side="left", padx=(8, 0))
         fl = tk.Frame(corpo, bg=COR_FUNDO); fl.pack(fill="both", expand=True)
-        tv = ttk.Treeview(fl, columns=("quando", "def", "titulo", "aj"), show="headings", height=10, selectmode="browse")
+        tv = ttk.Treeview(fl, columns=("quando", "def", "titulo", "aj"), show="headings", height=14, selectmode="browse")
         for c, t, w in (("quando", "Data", 135), ("def", "DEF", 140), ("titulo", "Consulta", 345), ("aj", "Ajustes", 70)):
             tv.heading(c, text=t); tv.column(c, width=w, anchor="center" if c == "aj" else "w")
         sb = tk.Scrollbar(fl, command=tv.yview); tv.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y"); tv.pack(side="left", fill="both", expand=True)
 
-        def _listar():
+        def _listar(*_):
             tv.delete(*tv.get_children())
-            for i, e in enumerate(_ler_recentes()):
+            termo = _normalizar_texto(var_filtro.get().strip())
+            todos = _ler_recentes(); n_vis = 0
+            for i, e in enumerate(todos):
+                if termo and termo not in _normalizar_texto(" ".join(str(e.get(k_, "")) for k_ in ("quando", "def", "titulo"))):
+                    continue
                 n_aj = len(re.findall(r"^Ato=", e.get("log", ""), re.M))
                 tv.insert("", "end", iid=str(i), values=(e.get("quando", ""), e.get("def", ""), e.get("titulo", ""),
                                                          n_aj or "—"))
+                n_vis += 1
+            lbl_qtd.config(text=(f"{n_vis} de {len(todos)} pesquisa(s)" if termo else f"{len(todos)} pesquisa(s)"))
             if tv.get_children(): tv.selection_set(tv.get_children()[0]); tv.focus(tv.get_children()[0])
+        var_filtro.trace_add("write", _listar)
 
         def _executar(_=None):
             s = tv.selection()
@@ -12838,6 +16845,8 @@ class TabWonApp:
         tv.bind("<Double-1>", _abrir_arq); tv.bind("<Return>", _abrir_arq)
         _listar()
         top.update_idletasks(); centralizar(top, self.root)
+        try: top.grab_set(); top.focus_set()
+        except Exception: pass
         return top
 
     def _montar_icones_config(self, f_ap, linha):
@@ -13026,13 +17035,22 @@ class TabWonApp:
             j.transient(top); j.grab_set(); _bind_escape(j)
             tk.Label(j, text="⚠ Ação irreversível", font=("Arial", 13, "bold"), bg="#C62828", fg="white",
                      pady=8).pack(fill="x")
-            tk.Label(j, text="Suas preferências pessoais serão apagadas para sempre do TabWon.\n\n"
-                             "Suas consultas salvas NÃO serão excluídas, pois podem atender outros usuários.\n\n"
+            n_priv = _contar_itens_privados_usuario()
+            tk.Label(j, text="Serão apagados para sempre do TabWon:\n"
+                             "• suas preferências pessoais e suas últimas pesquisas;\n"
+                             f"• seus itens privados (Particular): {n_priv} entre consultas salvas e análises cruzadas.\n\n"
+                             "Consultas e análises públicas, e as cópias que você compartilhou com outros usuários, "
+                             "NÃO serão excluídas.\n\n"
                              "Deseja continuar?",
-                     bg=COR_FUNDO, font=("Arial", 10), wraplength=440, justify="left").pack(padx=20, pady=14)
+                     bg=COR_FUNDO, font=("Arial", 10), wraplength=460, justify="left").pack(padx=20, pady=14)
             fb2 = tk.Frame(j, bg=COR_FUNDO); fb2.pack(pady=(0, 14))
             def _sim():
-                try: _excluir_prefs_usuario()
+                try:
+                    _excluir_itens_privados_usuario()
+                    try:
+                        if os.path.exists(_arquivo_recentes()): os.remove(_arquivo_recentes())
+                    except Exception: pass
+                    _excluir_prefs_usuario()
                 except Exception as ex:
                     messagebox.showerror("Excluir", f"Não foi possível excluir: {ex}", parent=j); return
                 j.destroy(); top.destroy()
@@ -13046,7 +17064,8 @@ class TabWonApp:
         b3 = tk.Button(f_us, text="🗑 Excluir minhas configurações", command=_excluir, bg="#C62828", fg="white",
                        font=("Arial", 9, "bold"), padx=8)
         b3.pack(anchor="w", pady=(8, 0))
-        _adicionar_tooltip(b3, "Apaga suas preferências e fecha o TabWon (consultas salvas são mantidas)")
+        _adicionar_tooltip(b3, "Apaga suas preferências, últimas pesquisas e itens privados e fecha o TabWon\n"
+                               "(consultas e análises públicas ou compartilhadas são mantidas)")
 
         def _fechar():
             alvo_ = salvo.get("estado", inicial)
@@ -13158,7 +17177,7 @@ class TabWonApp:
 
     def _salvar_resultado_sql(self):
         r = getattr(self, "_resultado_sql", None) or {}
-        nome = _pedir_nome_consulta(self.root, "Salvar consulta SQL", r.get("nome", ""))
+        nome, priv = _pedir_nome_consulta(self.root, "Salvar consulta SQL", r.get("nome", ""), retornar_privado=True)
         if not nome: return
         if self._nome_ja_existe(nome):
             if not messagebox.askyesno("Salvar consulta", f"Já existe '{nome}'. Substituir?"): return
@@ -13166,7 +17185,7 @@ class TabWonApp:
                                        if _normalizar_texto(e["nome"]) != _normalizar_texto(nome)]
             self._salvar_logs_arquivo()
         try:
-            _anexar_consultas(f"identificacao: {nome}\n{self.log_texto}\n------\n")
+            _anexar_consultas(_cabecalho_consulta(nome, priv) + f"{self.log_texto}\n------\n")
             self.carregar_logs_salvos()
             messagebox.showinfo("Salvar consulta", f"Consulta SQL '{nome}' salva.")
         except Exception as ex:
@@ -13595,8 +17614,9 @@ class TabWonApp:
                 self.frame_top, text="🧹 Limpar seleções", command=self.limpar_selecoes,
                 bg="#FF9800", fg="white", font=("Arial", 9, "bold"), relief="raised", bd=1)
             self._btn_limpar_sel.pack(side="left", padx=3)
-            _adicionar_tooltip(self._btn_limpar_sel, "Limpar seleções, voltando ao DEF puro")
+            self._tt_limpar = Tooltip(self._btn_limpar_sel, "Limpar seleções, voltando ao DEF puro")
             _icone_em_botao(self._btn_limpar_sel, "limpar")
+            self._atualizar_btn_limpar()
             self._btn_inicio = tk.Button(
                 self.frame_top, text="⌂ Início", command=self.ir_para_inicio,
                 bg="#009688", fg="white", font=("Arial", 9, "bold"), relief="raised", bd=1)
@@ -13613,9 +17633,53 @@ class TabWonApp:
                 except Exception: pass
         self._btn_limpar_sel = None; self._btn_inicio = None
 
+    def _superlog_ativo(self):
+        return bool(self._atos_log_origem) or bool(self._ajustes_para_aplicar) or bool(self._modo_super_log_travado)
+
+    def _atualizar_btn_limpar(self):
+        b = getattr(self, "_btn_limpar_sel", None)
+        try:
+            if b is None or not b.winfo_exists(): return
+            estado = self._superlog_ativo()
+            if getattr(b, "_estado_limpar", None) == estado: return
+            b._estado_limpar = estado
+            if estado:
+                b.config(text="🧹 Voltar ao log original", bg=COR_SUPER_LOG, activebackground=COR_SUPER_LOG)
+                texto = ("1º clique: tira os ajustes do superlog e mantém as seleções (log original).\n"
+                                    "2º clique: limpa todas as seleções.")
+            else:
+                b.config(text="🧹 Limpar seleções", bg="#FF9800", activebackground="#FF9800")
+                texto = "Limpar seleções, voltando ao DEF puro"
+            tt = getattr(self, "_tt_limpar", None)
+            if tt is not None: tt.texto = texto
+            _icone_em_botao(b, "limpar")
+        except Exception: pass
+
+    def _voltar_ao_log_original(self):
+        self._atos_log_origem = []; self._ajustes_para_aplicar = []
+        self._modo_super_log_travado = False; self.ajustes_log = []
+        self._atos_pulados = []
+        self._historico = []; self._pos_hist = -1
+        self._destravar_dbcs()
+        self._resetar_graficos()
+        try: self._aplicar_travamento_super_log(False)
+        except Exception: pass
+        try: self._aplicar_cores_grupos()
+        except Exception: pass
+        try: self.validar_botao_executar()
+        except Exception: pass
+        try: self._atualizar_log_preview()
+        except Exception: pass
+        try: self._atualizar_btn_ver_graficos()
+        except Exception: pass
+        self._atualizar_btn_limpar()
+
     def limpar_selecoes(self):
         if not self.def_data:
             messagebox.showinfo("Limpar seleções", "Nenhum DEF selecionado."); return
+        if self._superlog_ativo() and not getattr(self, "_log_colado_pendente", None):
+            try: self._voltar_ao_log_original(); return
+            except Exception as ex: _log(f"_voltar_ao_log_original: {ex}")
         try:
             self._atos_log_origem = []; self._ajustes_para_aplicar = []
             self._modo_super_log_travado = False; self.ajustes_log = []
@@ -13677,6 +17741,7 @@ class TabWonApp:
             except Exception: pass
             try: self._atualizar_btn_ver_graficos()
             except Exception: pass
+            self._atualizar_btn_limpar()
         except Exception as ex: messagebox.showerror("Erro", f"Erro: {ex}")
 
     def ir_para_inicio(self):
@@ -13926,6 +17991,7 @@ class TabWonApp:
                 messagebox.showerror("Pasta do TabWin", f"Não foi possível gravar o TabWon_configs.ini:\n{ex}", parent=d)
                 return
             self._cfg = _ler_config_ini()
+            _aplicar_cfg_org(self._cfg)
             self._trocar_pasta_tabwin(valor)
             _fechar_e_seguir()
 
@@ -14413,6 +18479,7 @@ class TabWonApp:
         except Exception: pass
 
     def _atualizar_log_preview(self, force=False):
+        self._atualizar_btn_limpar()
         if self._aplicando_log and not force: return
         try:
             if not hasattr(self, 'txt_log_preview') or not self.txt_log_preview.winfo_exists(): return
@@ -14659,11 +18726,14 @@ class TabWonApp:
                     if not bloco: continue
                     m = re.match(r'identificacao:\s*(.+)', bloco)
                     if m:
+                        meta = _meta_consulta(bloco)
+                        if not _consulta_visivel(bloco): continue
                         nome = m.group(1).strip()
                         eh_sql = _ler_consulta_sql(bloco) is not None
                         super_log = (not eh_sql) and self._tem_ajustes_no_texto(bloco)
                         self.saved_logs_entries.append({'nome': nome, 'texto': bloco, 'super': super_log, 'sql': eh_sql,
-                                                        '_orig': bloco})
+                                                        '_orig': bloco, 'criador': meta["criador"],
+                                                        'privado': bool(meta["privado"])})
                         self._logs_orig_carregados.add(bloco)
             except Exception as e: print(f"Erro ao carregar logs: {e}")
         self.saved_logs_entries.sort(key=lambda e: _normalizar_texto(e['nome']))
@@ -14785,15 +18855,28 @@ class TabWonApp:
         tk.Label(top, text="⌨  Atalhos de teclado", font=("Arial", 13, "bold"), bg=COR_CABECALHO, fg="white",
                  anchor="w", padx=12, pady=8).pack(fill="x")
         corpo = tk.Frame(top, bg=COR_FUNDO, padx=18, pady=10); corpo.pack(fill="both", expand=True)
-        r = 0
-        for grupo, itens in ATALHOS_TECLADO:
-            tk.Label(corpo, text=grupo, font=("Arial", 10, "bold"), bg=COR_FUNDO, fg="#1F4E78").grid(
-                row=r, column=0, columnspan=2, sticky="w", pady=(8 if r else 0, 2)); r += 1
-            for tecla, acao in itens:
-                tk.Label(corpo, text=tecla, font=("Consolas", 10, "bold"), bg="#FFFFFF", relief="solid", bd=1,
-                         padx=6).grid(row=r, column=0, sticky="w", padx=(10, 12), pady=1)
-                tk.Label(corpo, text=acao, font=("Arial", 10), bg=COR_FUNDO).grid(row=r, column=1, sticky="w")
-                r += 1
+        n_col = 3 if top.winfo_screenwidth() >= 1280 else 2
+        alturas = [0] * n_col; destino = [[] for _ in range(n_col)]
+        for i, (_g, itens) in sorted(enumerate(ATALHOS_TECLADO), key=lambda x: -(len(x[1][1]) + 1)):
+            k = min(range(n_col), key=lambda c: alturas[c])
+            destino[k].append(i); alturas[k] += len(itens) + 1
+        destino = sorted((sorted(d) for d in destino if d), key=lambda d: d[0])
+        for n, grupos in enumerate(destino):
+            if n:
+                tk.Frame(corpo, bg="#D5DCE6", width=1).grid(row=0, column=2 * n - 1, sticky="ns", padx=14)
+            col = tk.Frame(corpo, bg=COR_FUNDO); col.grid(row=0, column=2 * n, sticky="nw")
+            r = 0
+            for i in grupos:
+                grupo, itens = ATALHOS_TECLADO[i]
+                tk.Label(col, text=grupo, font=("Arial", 10, "bold"), bg=COR_FUNDO, fg="#1F4E78").grid(
+                    row=r, column=0, columnspan=2, sticky="w", pady=(10 if r else 0, 2)); r += 1
+                for tecla, acao in itens:
+                    tk.Label(col, text=tecla, font=("Consolas", 10, "bold"), bg="#FFFFFF", relief="solid", bd=1,
+                             padx=6, justify="left", wraplength=190).grid(row=r, column=0, sticky="w", padx=(6, 10),
+                                                                           pady=1)
+                    tk.Label(col, text=acao, font=("Arial", 10), bg=COR_FUNDO, justify="left",
+                             wraplength=205).grid(row=r, column=1, sticky="w")
+                    r += 1
         fb = tk.Frame(top, bg=COR_FUNDO); fb.pack(fill="x", padx=18, pady=(0, 12))
         tk.Button(fb, text="Fechar", width=12, command=top.destroy).pack(side="right")
         tk.Button(fb, text="📖 Ajuda completa", command=lambda: (top.destroy(), self._abrir_ajuda())).pack(side="left")
@@ -14854,6 +18937,12 @@ class TabWonApp:
         for seq, acao in pares:
             try: self.root.bind_all(seq, lambda e, a=acao: self._atalho(a), add="+")
             except Exception: pass
+        teclas = [("menu", "M")] + [(k, tecla) for grupo in self._itens_menu_extra() for k, _r, _c, tecla, _a in grupo
+                                    if k != "lote"]
+        for chave, tecla in teclas:
+            for seq in (f"<Control-Shift-{tecla.upper()}>", f"<Control-Shift-{tecla.lower()}>"):
+                try: self.root.bind_all(seq, lambda e, c=chave: self._atalho_menu(c), add="+")
+                except Exception: pass
 
     def _altura_linha(self):
         return ROW_H + 2 * int(getattr(self, "_zoom", 0) or 0)
@@ -14918,78 +19007,352 @@ class TabWonApp:
         except Exception as ex:
             messagebox.showerror("Relatório de problema", f"Não foi possível gerar o relatório:\n{ex}")
 
+    def _def_da_entrada(self, e):
+        try:
+            op_ = _parse_log_tabwin(e["texto"]).get("opcoes", {})
+            def_ = next((v.strip() for k, v in op_.items() if _normalizar_texto(k) == "def"), "")
+        except Exception: return None
+        if not def_: return None
+        cam = os.path.join(PASTA_TABWIN, os.path.basename(def_.replace("\\", "/")))
+        return cam if os.path.exists(cam) else None
+
+    def _dbcs_da_entrada(self, e):
+        cam = self._def_da_entrada(e)
+        if not cam: return []
+        try: dbcs = _ler_def_itens(cam).get("dbcs") or []
+        except Exception: return []
+        return sorted(dbcs, key=lambda x: os.path.basename(x).lower(), reverse=True)
+
+    @staticmethod
+    def _dbcs_do_log(e):
+        if e.get("sql"): return []
+        try: return [a.strip() for a in _parse_log_tabwin(e["texto"]).get("arquivos", []) if a and a.strip()]
+        except Exception: return []
+
+    def _tarefas_lote(self, entradas, modo, dbcs, trocar=False):
+        tarefas = []
+        dbcs = sorted(dbcs or [], key=lambda x: os.path.basename(x).lower())
+        varias = len(entradas) > 1
+        for e in entradas:
+            if e.get("sql"):
+                tarefas.append({"entrada": e, "dbcs": None, "rotulo": e["nome"]}); continue
+            proprios = self._dbcs_do_log(e)
+            usar = dbcs if (trocar or not proprios) else None
+            if modo == "juntos":
+                tarefas.append({"entrada": e, "dbcs": list(usar) if usar is not None else None, "rotulo": e["nome"]})
+                continue
+            lista = usar if usar is not None else sorted(proprios, key=lambda x: os.path.basename(x).lower())
+            if not lista:
+                tarefas.append({"entrada": e, "dbcs": None, "rotulo": e["nome"]}); continue
+            for d in lista:
+                nome_d = os.path.splitext(os.path.basename(d))[0]
+                tarefas.append({"entrada": e, "dbcs": [d], "rotulo": f"{e['nome']} - {nome_d}" if varias else nome_d})
+        return tarefas
+
+    @staticmethod
+    def _nomes_saida_lote(n, nome, formato, um_arquivo):
+        base = re.sub(r'[\\/:*?"<>|]', "_", str(nome or "")).strip().strip(".")[:120] or "lote"
+        if formato == "xlsx" and um_arquivo: return [f"{base}.xlsx"]
+        w = max(2, len(str(n)))
+        return [f"{k:0{w}d}_{base}.{formato}" for k in range(1, n + 1)]
+
+    def _estado_tela_lote(self):
+        est = {"texto": None, "def": bool(self.def_data)}
+        if self.def_data:
+            try:
+                if self.txt_log_preview.winfo_exists():
+                    self._atualizar_log_preview(force=True)
+                    texto = self.txt_log_preview.get("1.0", "end-1c").strip()
+                    if "[Opções]" in texto: est["texto"] = texto
+            except Exception: pass
+            if not est["texto"]:
+                texto = str(getattr(self, "log_texto", "") or "").strip()
+                if "[Opções]" in texto: est["texto"] = texto
+        return est
+
+    def _restaurar_tela_lote(self, est):
+        try:
+            self._resultado_sql = None
+            if self.df_resultado is not None or self._no_resultado():
+                try:
+                    if not self.frame_top.winfo_ismapped(): self.frame_top.pack(fill="x", before=self.frame_main)
+                except Exception:
+                    try: self.frame_top.pack(fill="x")
+                    except Exception: pass
+                try: self.lbl_info.config(text=f"TabWon versão {VERSAO}", fg="gray")
+                except Exception: pass
+                self.df_resultado = None
+            self.ir_para_inicio()
+            if est and est.get("texto"): self.aplicar_log(est["texto"])
+        except Exception as ex:
+            _log(f"Não foi possível voltar a tela ao estado de antes do lote: {ex}")
+
     def abrir_lote(self):
+        estado_tela = self._estado_tela_lote()
         try: self.carregar_logs_salvos()
         except Exception: pass
         entradas = list(getattr(self, "saved_logs_entries", []) or [])
+        tela = None
+        try:
+            if self.def_data and self.def_data.get("linhas") and self.lb_linhas.curselection():
+                self._atualizar_log_preview(force=True)
+                texto_tela = self.txt_log_preview.get("1.0", "end-1c").strip()
+                if texto_tela and "[Opções]" in texto_tela:
+                    tela = {"nome": _t("Log da tela atual"), "texto": texto_tela, "_tela": True,
+                            "super": bool(self._atos_log_origem), "sql": False}
+        except Exception: tela = None
+        if tela: entradas = [tela] + entradas
         if not entradas:
-            messagebox.showinfo("Rodar consultas em lote", "Nenhuma consulta salva ainda."); return
-        top = tk.Toplevel(self.root, bg=COR_FUNDO); top.title("Rodar consultas em lote")
-        top.transient(self.root); top.geometry("680x560"); top.minsize(600, 480)
-        tk.Label(top, text="▶▶  Rodar consultas em lote", font=("Arial", 13, "bold"), bg=COR_CABECALHO, fg="white",
+            messagebox.showinfo("Consultas em lote", "Nenhuma consulta salva ainda."); return
+        top = tk.Toplevel(self.root, bg=COR_FUNDO); top.title("Consultas em lote")
+        top.transient(self.root); top.geometry("980x760"); top.minsize(900, 680)
+        tk.Label(top, text="▶▶  Consultas em lote", font=("Arial", 13, "bold"), bg=COR_CABECALHO, fg="white",
                  anchor="w", padx=12, pady=8).pack(fill="x")
-        corpo = tk.Frame(top, bg=COR_FUNDO, padx=14, pady=10); corpo.pack(fill="both", expand=True)
-        tk.Label(corpo, text="Marque as consultas salvas. Cada uma é executada e gravada em um XLSX (com log) na pasta "
-                             "escolhida, com o nome da consulta.", bg=COR_FUNDO, fg="#555555", font=("Arial", 9),
-                 wraplength=620, justify="left").pack(anchor="w")
-        fl = tk.Frame(corpo, bg=COR_FUNDO); fl.pack(fill="both", expand=True, pady=6)
-        lb = tk.Listbox(fl, selectmode="multiple", exportselection=False, font=("Arial", 10), activestyle="none")
+        fb = tk.Frame(top, bg=COR_FUNDO); fb.pack(side="bottom", fill="x", padx=14, pady=(4, 12))
+        corpo = tk.Frame(top, bg=COR_FUNDO, padx=14, pady=6); corpo.pack(fill="both", expand=True)
+        COR_PASSO = "#1565C0"
+
+        def _passo(pai, n, titulo, dica=""):
+            f = tk.Frame(pai, bg=COR_FUNDO, highlightthickness=1, highlightbackground="#CFD8DC", padx=8, pady=6)
+            cab = tk.Frame(f, bg=COR_FUNDO); cab.pack(fill="x")
+            tk.Label(cab, text=str(n), bg=COR_PASSO, fg="white", font=("Arial", 10, "bold"), width=2).pack(side="left")
+            tk.Label(cab, text=titulo, bg=COR_FUNDO, fg=COR_PASSO, font=("Arial", 10, "bold")).pack(side="left", padx=(6, 0))
+            lbl = tk.Label(f, text=dica, bg=COR_FUNDO, fg="#616161", font=("Arial", 8), anchor="w", justify="left",
+                           wraplength=430)
+            if dica: lbl.pack(fill="x", pady=(2, 2))
+            return f, lbl
+        cima = tk.Frame(corpo, bg=COR_FUNDO); cima.pack(fill="both", expand=True)
+        cima.columnconfigure(0, weight=1, uniform="lote"); cima.columnconfigure(1, weight=1, uniform="lote")
+        cima.rowconfigure(0, weight=1)
+        f1, _ = _passo(cima, 1, "Marque as consultas", "Logs, superlogs e consultas SQL salvas. Ao lado do nome, "
+                                                      "quantos DBC cada log tem gravados.")
+        f1.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        fl = tk.Frame(f1, bg=COR_FUNDO); fl.pack(fill="both", expand=True)
+        lb = tk.Listbox(fl, selectmode="multiple", exportselection=False, font=("Arial", 10), activestyle="none", height=8)
         sb = tk.Scrollbar(fl, command=lb.yview); lb.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y"); lb.pack(side="left", fill="both", expand=True)
         for e in entradas:
+            if e.get("sql"): extra = "  (SQL)"
+            else:
+                n_ = len(self._dbcs_do_log(e))
+                extra = "  " + (_t("({1} DBC)").replace("{1}", str(n_)) if n_ else _t("(sem DBC)"))
+            if e.get("_tela"): lb.insert(tk.END, f"▶ {e['nome']}{extra}"); lb.itemconfig(tk.END, fg="#1565C0"); continue
             pref = PREFIXO_SQL if e.get("sql") else (PREFIXO_SUPER if e.get("super") else PREFIXO_LOG)
-            lb.insert(tk.END, f"{_prefixo_alinhado(pref, lb)}{e['nome']}")
-        fsel = tk.Frame(corpo, bg=COR_FUNDO); fsel.pack(fill="x")
-        lbl_n = tk.Label(fsel, text="0 marcada(s)", bg=COR_FUNDO, fg="#555555", font=("Arial", 9))
+            lb.insert(tk.END, f"{_prefixo_alinhado(pref, lb)}{e['nome']}{extra}")
+        fsel = tk.Frame(f1, bg=COR_FUNDO); fsel.pack(fill="x", pady=(4, 0))
+        lbl_n = tk.Label(fsel, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9))
         tk.Button(fsel, text="Marcar todas", command=lambda: (lb.selection_set(0, tk.END), _cont())).pack(side="left")
         tk.Button(fsel, text="Desmarcar", command=lambda: (lb.selection_clear(0, tk.END), _cont())).pack(side="left", padx=4)
         lbl_n.pack(side="left", padx=8)
 
-        def _cont(_=None): lbl_n.config(text=f"{len(lb.curselection())} marcada(s)")
-        lb.bind("<<ListboxSelect>>", _cont)
-        fp = tk.Frame(corpo, bg=COR_FUNDO); fp.pack(fill="x", pady=(10, 0))
-        tk.Label(fp, text="Salvar na pasta:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
+        f2, lbl_f2 = _passo(cima, 2, "Escolha os DBC", " ")
+        f2.grid(row=0, column=1, sticky="nsew")
+        fl2 = tk.Frame(f2, bg=COR_FUNDO); fl2.pack(fill="both", expand=True)
+        lb_d = tk.Listbox(fl2, selectmode="extended", exportselection=False, font=("Arial", 10), activestyle="none", height=8)
+        sb2 = tk.Scrollbar(fl2, command=lb_d.yview); lb_d.configure(yscrollcommand=sb2.set)
+        sb2.pack(side="right", fill="y"); lb_d.pack(side="left", fill="both", expand=True)
+        fsel2 = tk.Frame(f2, bg=COR_FUNDO); fsel2.pack(fill="x", pady=(4, 0))
+        lbl_nd = tk.Label(fsel2, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9))
+        b_md = tk.Button(fsel2, text="Marcar todos", command=lambda: (lb_d.selection_set(0, tk.END), _cont()))
+        b_md.pack(side="left")
+        b_dd = tk.Button(fsel2, text="Desmarcar", command=lambda: (lb_d.selection_clear(0, tk.END), _cont()))
+        b_dd.pack(side="left", padx=4)
+        lbl_nd.pack(side="left", padx=8)
+        var_trocar = tk.BooleanVar(value=False)
+        chk_trocar = tk.Checkbutton(f2, text="Usar estes DBC também nas consultas que já têm DBC gravados",
+                                    variable=var_trocar, bg=COR_FUNDO, activebackground=COR_FUNDO, font=("Arial", 9))
+        chk_trocar.pack(anchor="w", pady=(2, 0))
+
+        meio = tk.Frame(corpo, bg=COR_FUNDO); meio.pack(fill="x", pady=(6, 0))
+        meio.columnconfigure(0, weight=1, uniform="lote2"); meio.columnconfigure(1, weight=1, uniform="lote2")
+        f3, _ = _passo(meio, 3, "Como tabular")
+        f3.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        var_modo = tk.StringVar(value=str((self._prefs or {}).get("lote_modo") or "juntos"))
+        if var_modo.get() not in ("juntos", "cada"): var_modo.set("juntos")
+        tk.Radiobutton(f3, text="Juntar os DBC: uma tabulação por consulta, somando os valores de todos",
+                       variable=var_modo, value="juntos", bg=COR_FUNDO, activebackground=COR_FUNDO, font=("Arial", 9),
+                       wraplength=420, justify="left").pack(anchor="w")
+        tk.Radiobutton(f3, text="Cada DBC é uma consulta: uma tabulação por DBC, cada uma com o seu log",
+                       variable=var_modo, value="cada", bg=COR_FUNDO, activebackground=COR_FUNDO, font=("Arial", 9),
+                       wraplength=420, justify="left").pack(anchor="w")
+        f4, _ = _passo(meio, 4, "Formato dos arquivos")
+        f4.grid(row=0, column=1, sticky="nsew")
+        var_fmt = tk.StringVar(value=str((self._prefs or {}).get("lote_formato") or "xlsx"))
+        if var_fmt.get() not in ("xlsx", "csv", "txt"): var_fmt.set("xlsx")
+        tk.Radiobutton(f4, text="XLSX formatado, com o log", variable=var_fmt, value="xlsx", bg=COR_FUNDO,
+                       activebackground=COR_FUNDO, font=("Arial", 9)).pack(anchor="w")
+        fx = tk.Frame(f4, bg=COR_FUNDO); fx.pack(anchor="w", padx=(22, 0))
+        var_um = tk.BooleanVar(value=bool((self._prefs or {}).get("lote_um_arquivo", False)))
+        rb_arqs = tk.Radiobutton(fx, text="um arquivo para cada consulta", variable=var_um, value=False, bg=COR_FUNDO,
+                                 activebackground=COR_FUNDO, font=("Arial", 9))
+        rb_arqs.pack(anchor="w")
+        rb_um = tk.Radiobutton(fx, text="uma planilha para cada consulta, num só arquivo", variable=var_um, value=True,
+                               bg=COR_FUNDO, activebackground=COR_FUNDO, font=("Arial", 9))
+        rb_um.pack(anchor="w")
+        tk.Radiobutton(f4, text="CSV, sem o log", variable=var_fmt, value="csv", bg=COR_FUNDO, activebackground=COR_FUNDO,
+                       font=("Arial", 9)).pack(anchor="w")
+        tk.Radiobutton(f4, text="TXT com as colunas alinhadas, com o log", variable=var_fmt, value="txt", bg=COR_FUNDO,
+                       activebackground=COR_FUNDO, font=("Arial", 9)).pack(anchor="w")
+
+        f5, _ = _passo(corpo, 5, "Onde salvar e com que nome")
+        f5.pack(fill="both", expand=True, pady=(6, 0))
+        lin5 = tk.Frame(f5, bg=COR_FUNDO); lin5.pack(fill="x", pady=(4, 0))
+        tk.Label(lin5, text="Nome:", bg=COR_FUNDO, font=("Arial", 9, "bold")).pack(side="left")
+        var_nome = tk.StringVar(value="")
+        ent_nome = tk.Entry(lin5, textvariable=var_nome, width=28, font=("Arial", 10))
+        ent_nome.pack(side="left", padx=6)
+        _adicionar_tooltip(ent_nome, "Os arquivos saem como 01_nome, 02_nome, 03_nome…\n"
+                                     "Com uma planilha para cada consulta, sai um só arquivo: nome.xlsx")
+        tk.Label(lin5, text="Pasta:", bg=COR_FUNDO, font=("Arial", 9, "bold")).pack(side="left", padx=(10, 0))
         pasta_lote = (self._prefs or {}).get("pasta_lote", "")
         if not pasta_lote or self._exportacao_restrita(os.path.join(pasta_lote, "arquivo")):
             pasta_lote = self._pasta_exportacao_inicial()
         var_pasta = tk.StringVar(value=pasta_lote)
-        tk.Entry(fp, textvariable=var_pasta, width=48, font=("Arial", 10)).pack(side="left", padx=6, fill="x", expand=True)
+        tk.Entry(lin5, textvariable=var_pasta, width=30, font=("Arial", 10)).pack(side="left", padx=6, fill="x", expand=True)
 
         def _escolher():
             d = filedialog.askdirectory(parent=top, initialdir=var_pasta.get() or None, mustexist=True)
             if d: var_pasta.set(d)
-        b_esc_l = tk.Button(fp, text="📁 Escolher…", command=_escolher); b_esc_l.pack(side="left")
+        b_esc_l = tk.Button(lin5, text="📁 Escolher…", command=_escolher); b_esc_l.pack(side="left")
         _adicionar_tooltip(b_esc_l, "Escolher a pasta"); _icone_em_botao(b_esc_l, "pasta_aberta")
-        var_abrir = tk.BooleanVar(value=True)
-        tk.Checkbutton(corpo, text="Abrir a pasta ao terminar", variable=var_abrir, bg=COR_FUNDO,
-                       activebackground=COR_FUNDO).pack(anchor="w", pady=(6, 0))
+        lbl_prev = tk.Label(f5, text="", bg=COR_FUNDO, fg="#0D47A1", font=("Arial", 9, "bold"), anchor="w")
+        lbl_prev.pack(fill="x", pady=(6, 2))
+        fp = tk.Frame(f5, bg=COR_FUNDO); fp.pack(fill="both", expand=True)
+        tv_p = ttk.Treeview(fp, columns=("arq", "cons", "dbc"), show="headings", height=5)
+        for c_, t_, w_ in (("arq", "Arquivo ou planilha", 330), ("cons", "Consulta", 260), ("dbc", "DBC", 270)):
+            tv_p.heading(c_, text=t_); tv_p.column(c_, width=w_, anchor="w", stretch=True)
+        sbp = tk.Scrollbar(fp, command=tv_p.yview); tv_p.configure(yscrollcommand=sbp.set)
+        sbp.pack(side="right", fill="y"); tv_p.pack(fill="both", expand=True)
+        tv_p.tag_configure("erro", foreground="#C62828")
+        b_rodar = tk.Button(fb, text="▶ Rodar", width=22, bg="#4CAF50", fg="white", font=("Arial", 10, "bold"))
+        b_rodar.pack(side="right")
+        tk.Button(fb, text="Cancelar", width=12, command=top.destroy).pack(side="left")
+        est_l = {"def": None, "dbcs": [], "nome_auto": "", "tarefas": [], "problema": ""}
+
+        def _sel_entradas():
+            return [entradas[i] for i in lb.curselection()]
+
+        def _dbcs_marcados():
+            return [est_l["dbcs"][i] for i in lb_d.curselection() if i < len(est_l["dbcs"])]
+
+        def _atualizar_dbcs(sem_dbc):
+            sel = [e for e in _sel_entradas() if not e.get("sql")]
+            ref = (sem_dbc or sel or [None])[0]
+            cam = self._def_da_entrada(ref) if ref else None
+            if cam == est_l["def"]: return
+            marcados = {os.path.basename(d).lower() for d in _dbcs_marcados()}
+            est_l["def"] = cam; est_l["dbcs"] = self._dbcs_da_entrada(ref) if ref else []
+            estado_lb = str(lb_d.cget("state")); lb_d.config(state="normal")
+            lb_d.delete(0, tk.END)
+            for i, d in enumerate(est_l["dbcs"]):
+                lb_d.insert(tk.END, os.path.basename(d))
+                if os.path.basename(d).lower() in marcados: lb_d.selection_set(i)
+            lb_d.config(state=estado_lb)
+
+        def _cont(_=None):
+            sel = _sel_entradas()
+            logs = [e for e in sel if not e.get("sql")]
+            sem_dbc = [e for e in logs if not self._dbcs_do_log(e)]
+            _atualizar_dbcs(sem_dbc)
+            lbl_n.config(text=_t("{1} marcada(s)").replace("{1}", str(len(sel))))
+            usa_lista = bool(sem_dbc) or var_trocar.get()
+            for w_ in (lb_d, b_md, b_dd): w_.config(state="normal" if usa_lista else "disabled")
+            chk_trocar.config(state="normal" if logs and len(sem_dbc) < len(logs) else "disabled")
+            if not logs:
+                lbl_f2.config(text=_t("Marque um log ou superlog para escolher os DBC."), fg="#616161")
+            elif sem_dbc:
+                txt = _t("{1} consulta(s) marcada(s) sem DBC gravado: marque os DBC que elas devem usar.").replace(
+                    "{1}", str(len(sem_dbc)))
+                if est_l["def"]: txt += " " + _t("Lista do DEF {1}.").replace("{1}", os.path.basename(est_l["def"]))
+                lbl_f2.config(text=txt, fg="#E65100")
+            elif var_trocar.get():
+                lbl_f2.config(text=_t("Os DBC marcados substituem os gravados nas consultas."), fg="#E65100")
+            else:
+                lbl_f2.config(text=_t("Todas as consultas marcadas já têm DBC gravados; serão usados os delas."),
+                              fg="#2E7D32")
+            lbl_nd.config(text=_t("{1} marcado(s)").replace("{1}", str(len(_dbcs_marcados()))) if usa_lista else "")
+            for w_ in (rb_arqs, rb_um): w_.config(state="normal" if var_fmt.get() == "xlsx" else "disabled")
+            sugestao = _separar_nome_consulta(sel[0]["nome"])[1] if len(sel) == 1 else _t("lote")
+            if not var_nome.get().strip() or var_nome.get() == est_l["nome_auto"]:
+                est_l["nome_auto"] = sugestao
+                if var_nome.get() != sugestao: var_nome.set(sugestao)
+            tv_p.delete(*tv_p.get_children())
+            est_l["tarefas"] = []; est_l["problema"] = ""
+            if not sel:
+                est_l["problema"] = _t("Marque pelo menos uma consulta.")
+            elif usa_lista and not _dbcs_marcados():
+                est_l["problema"] = _t("Marque os DBC no passo 2.")
+            if est_l["problema"]:
+                lbl_prev.config(text="⚠ " + est_l["problema"], fg="#C62828")
+                b_rodar.config(text=_t("▶ Rodar"), state="disabled")
+                return
+            tarefas = self._tarefas_lote(sel, var_modo.get(), _dbcs_marcados(), var_trocar.get())
+            est_l["tarefas"] = tarefas
+            um = var_fmt.get() == "xlsx" and var_um.get()
+            nomes = self._nomes_saida_lote(len(tarefas), var_nome.get(), var_fmt.get(), um)
+            w = max(2, len(str(len(tarefas))))
+            for k, tf in enumerate(tarefas, start=1):
+                if um: alvo = f"{nomes[0]} › {k:0{w}d}_{tf['rotulo']}"[:80]
+                else: alvo = nomes[k - 1]
+                if tf["entrada"].get("sql"): dbc_txt = _t("(consulta SQL)")
+                elif tf["dbcs"] is None: dbc_txt = ", ".join(self._dbcs_do_log(tf["entrada"])) or _t("os da consulta")
+                else: dbc_txt = ", ".join(os.path.basename(d) for d in tf["dbcs"])
+                tv_p.insert("", "end", values=(alvo, tf["entrada"]["nome"], dbc_txt))
+            if um:
+                lbl_prev.config(text=_t("Vai gerar {1}, com {2} planilha(s) e o Índice:").replace("{1}", nomes[0]).replace(
+                    "{2}", str(len(tarefas))), fg="#0D47A1")
+            else:
+                lbl_prev.config(text=_t("Vai gerar {1} arquivo(s):").replace("{1}", str(len(nomes))), fg="#0D47A1")
+            b_rodar.config(text=_t("▶ Rodar {1} tabulação(ões)").replace("{1}", str(len(tarefas))), state="normal")
+        lb.bind("<<ListboxSelect>>", _cont); lb_d.bind("<<ListboxSelect>>", _cont)
+        for v_ in (var_modo, var_fmt, var_um, var_nome, var_trocar): v_.trace_add("write", lambda *_: _cont())
 
         def _rodar():
-            sel = [entradas[i] for i in lb.curselection()]
-            if not sel:
-                messagebox.showwarning("Rodar consultas em lote", "Marque pelo menos uma consulta.", parent=top); return
+            _cont()
+            if est_l["problema"]:
+                messagebox.showwarning("Consultas em lote", est_l["problema"], parent=top); return
             pasta = var_pasta.get().strip()
             if not pasta or not os.path.isdir(pasta):
-                messagebox.showwarning("Rodar consultas em lote", "Escolha uma pasta que exista.", parent=top); return
+                messagebox.showwarning("Consultas em lote", "Escolha uma pasta que exista.", parent=top); return
             proibida = self._exportacao_restrita(os.path.join(pasta, "arquivo"))
             if proibida:
                 self._avisar_pasta_proibida(proibida, top); var_pasta.set(_pasta_downloads()); return
+            tarefas = est_l["tarefas"]
+            saida = {"formato": var_fmt.get(), "um_arquivo": bool(var_um.get()) and var_fmt.get() == "xlsx",
+                     "nome": var_nome.get().strip() or "lote"}
+            nomes = self._nomes_saida_lote(len(tarefas), saida["nome"], saida["formato"], saida["um_arquivo"])
+            existentes = [n for n in nomes if os.path.exists(os.path.join(pasta, n))]
+            if existentes:
+                lista = "\n".join(existentes[:8]) + ("\n…" if len(existentes) > 8 else "")
+                if not messagebox.askyesno("Consultas em lote",
+                                           _t("Estes arquivos já existem na pasta e serão substituídos:") + f"\n\n{lista}\n\n" +
+                                           _t("Continuar?"), parent=top): return
             self._prefs = dict(self._prefs or {}); self._prefs["pasta_lote"] = pasta
+            self._prefs["lote_formato"] = saida["formato"]; self._prefs["lote_um_arquivo"] = bool(var_um.get())
+            self._prefs["lote_modo"] = var_modo.get()
             _gravar_prefs_usuario(self._prefs)
             top.destroy()
-            self._iniciar_lote(sel, pasta, var_abrir.get())
-        fb = tk.Frame(top, bg=COR_FUNDO); fb.pack(fill="x", padx=14, pady=(0, 12))
-        tk.Button(fb, text="Cancelar", width=12, command=top.destroy).pack(side="left")
-        tk.Button(fb, text="▶ Rodar", width=14, bg="#4CAF50", fg="white", font=("Arial", 10, "bold"),
-                  command=_rodar).pack(side="right")
+            saida["estado_tela"] = estado_tela
+            self._iniciar_lote(tarefas, pasta, None, saida)
+        b_rodar.config(command=_rodar)
         top.bind("<Escape>", lambda e: top.destroy())
+        _cont()
         centralizar(top, self.root); top.grab_set()
-        top._api = {"lb": lb, "pasta": var_pasta, "abrir": var_abrir, "rodar": _rodar}
+        top._api = {"lb": lb, "pasta": var_pasta, "rodar": _rodar, "lb_dbcs": lb_d, "modo": var_modo,
+                    "formato": var_fmt, "um_arquivo": var_um, "nome": var_nome, "previa": lbl_prev, "cont": _cont,
+                    "entradas": entradas, "trocar": var_trocar, "tv_previa": tv_p, "b_rodar": b_rodar, "aviso_dbc": lbl_f2}
         return top
 
-    def _iniciar_lote(self, itens, pasta, abrir):
-        st = {"itens": itens, "pasta": pasta, "abrir": abrir, "i": 0, "cancelar": False, "fim_item": None,
-              "t0": 0.0, "resultados": [], "msgs": [], "orig": {}}
+    def _iniciar_lote(self, tarefas, pasta, abrir=None, saida=None):
+        saida = dict(saida or {"formato": "xlsx", "um_arquivo": False, "nome": "lote"})
+        tarefas = [t if isinstance(t, dict) and "entrada" in t else {"entrada": t, "dbcs": None, "rotulo": t["nome"]}
+                   for t in tarefas]
+        nomes = self._nomes_saida_lote(len(tarefas), saida["nome"], saida["formato"], saida["um_arquivo"])
+        st = {"itens": tarefas, "pasta": pasta, "abrir": abrir, "i": 0, "cancelar": False, "fim_item": None,
+              "t0": 0.0, "resultados": [], "msgs": [], "orig": {}, "saida": saida, "nomes": nomes, "wb": None,
+              "planilhas": set()}
+        if saida["um_arquivo"]:
+            st["wb"] = Workbook(); st["wb"].active.title = "Índice"
         self._lote = st
         for n in ("showinfo", "showwarning", "showerror"):
             st["orig"][n] = getattr(messagebox, n)
@@ -14998,61 +19361,114 @@ class TabWonApp:
         messagebox.askyesno = lambda title=None, message=None, **k: (st["msgs"].append(f"{title}: {message}"), False)[1]
         st["orig"]["askyesnocancel"] = messagebox.askyesnocancel
         messagebox.askyesnocancel = lambda title=None, message=None, **k: (st["msgs"].append(f"{title}: {message}"), None)[1]
-        p = tk.Toplevel(self.root, bg=COR_FUNDO); p.title("Rodando consultas em lote"); p.transient(self.root)
+        cobre = tk.Frame(self.root, bg=COR_FUNDO, cursor="watch")
+        tk.Label(cobre, text="⏳  " + _t("Processando as consultas em lote. Aguarde…"), bg=COR_FUNDO, fg="#455A64",
+                 font=("Arial", 14, "bold")).place(relx=0.5, rely=0.32, anchor="center")
+        cobre.place(x=0, y=0, relwidth=1, relheight=1); cobre.lift()
+        st["cobre"] = cobre
+        p = tk.Toplevel(self.root, bg=COR_FUNDO); p.title("Consultas em lote"); p.transient(self.root)
         p.resizable(False, False)
-        tk.Label(p, text="▶▶  Rodando consultas em lote", font=("Arial", 12, "bold"), bg=COR_CABECALHO, fg="white",
+        tk.Label(p, text="▶▶  Consultas em lote", font=("Arial", 12, "bold"), bg=COR_CABECALHO, fg="white",
                  anchor="w", padx=10, pady=6).pack(fill="x")
         c = tk.Frame(p, bg=COR_FUNDO, padx=16, pady=12); c.pack(fill="both", expand=True)
+        tk.Label(c, text="Aguarde: ao terminar, o TabWon avisa e oferece abrir a pasta dos arquivos.", bg=COR_FUNDO,
+                 fg="#1565C0", font=("Arial", 10, "bold"), anchor="w", justify="left").pack(fill="x", pady=(0, 6))
         st["lbl"] = tk.Label(c, text="", bg=COR_FUNDO, font=("Arial", 10), anchor="w", width=60, justify="left")
         st["lbl"].pack(fill="x")
-        st["pb"] = ttk.Progressbar(c, maximum=len(itens), length=440); st["pb"].pack(fill="x", pady=8)
+        st["pb"] = ttk.Progressbar(c, maximum=len(tarefas), length=440); st["pb"].pack(fill="x", pady=8)
         st["btn"] = tk.Button(c, text="✖ Parar depois desta", bg="#F44336", fg="white",
                               command=lambda: (st.update(cancelar=True), st["btn"].config(state="disabled",
                                                                                           text="Parando…")))
         st["btn"].pack(anchor="e")
-        p.protocol("WM_DELETE_WINDOW", lambda: st.update(cancelar=True))
+        p.protocol("WM_DELETE_WINDOW", lambda: None)
+        p.bind("<Escape>", lambda e: "break")
         centralizar(p, self.root)
-        try:
-            p.geometry(f"+{self.root.winfo_rootx() + self.root.winfo_width() - p.winfo_reqwidth() - 30}"
-                       f"+{self.root.winfo_rooty() + 60}")
+        try: p.grab_set()
         except Exception: pass
         st["janela"] = p
         self.root.after(200, self._lote_proxima)
+
+    def _lote_cobrir(self):
+        st = getattr(self, "_lote", None)
+        if not st: return
+        try:
+            st["cobre"].lift(); st["janela"].lift()
+            if self.root.grab_current() is not st["janela"]: st["janela"].grab_set()
+        except Exception: pass
 
     def _lote_proxima(self):
         st = getattr(self, "_lote", None)
         if not st: return
         if st["cancelar"] or st["i"] >= len(st["itens"]): self._lote_fim(); return
-        e = st["itens"][st["i"]]
-        st["lbl"].config(text=f"Consulta {st['i'] + 1} de {len(st['itens'])}: {e['nome']}")
+        tarefa = st["itens"][st["i"]]; e = tarefa["entrada"]
+        self._lote_cobrir()
+        st["lbl"].config(text=_t("Tabulação {1} de {2}: {3}").replace("{1}", str(st["i"] + 1)).replace(
+            "{2}", str(len(st["itens"]))).replace("{3}", tarefa["rotulo"]))
         st["pb"].config(value=st["i"])
         st["fim_item"] = None; st["t0"] = time.time(); st["msgs_ini"] = len(st["msgs"]); st["iniciou"] = False
         try:
             if e.get("sql"):
                 self._executar_entrada_sql(e)
             else:
-                self.carregar_logs_salvos()
-                idx = next((k for k, x in enumerate(self.saved_logs_entries) if x["texto"].strip() == e["texto"].strip()), None)
-                if idx is None: raise RuntimeError("consulta não encontrada (foi renomeada ou excluída?)")
+                cam_def = self._def_da_entrada(e)
                 op_ = _parse_log_tabwin(e["texto"]).get("opcoes", {})
                 def_ = next((v.strip() for k, v in op_.items() if _normalizar_texto(k) == "def"), "")
-                if def_ and not os.path.exists(os.path.join(PASTA_TABWIN, os.path.basename(def_.replace("\\", "/")))):
+                if def_ and not cam_def:
                     raise RuntimeError(f"o DEF {os.path.basename(def_.replace(chr(92), '/'))} não está na pasta do TabWin")
-                self.combo_logs_salvos.current(idx + 1); self.on_log_salvo_selected(None)
+                if e.get("_tela"):
+                    self.aplicar_log(e["texto"])
+                else:
+                    self.carregar_logs_salvos()
+                    idx = next((k for k, x in enumerate(self.saved_logs_entries) if x["texto"].strip() == e["texto"].strip()), None)
+                    if idx is None: raise RuntimeError("consulta não encontrada (foi renomeada ou excluída?)")
+                    self.combo_logs_salvos.current(idx + 1); self.on_log_salvo_selected(None)
                 novas = st["msgs"][st["msgs_ini"]:]
                 if novas: raise RuntimeError(re.sub(r"\s+", " ", novas[-1])[:300])
+                if tarefa["dbcs"] is not None:
+                    try: self._destravar_dbcs()
+                    except Exception: pass
+                    nomes_lb = {_normalizar_texto(self.lb_dbcs.get(i)): i for i in range(self.lb_dbcs.size())}
+                    faltam = [os.path.basename(d) for d in tarefa["dbcs"]
+                              if _normalizar_texto(os.path.basename(d)) not in nomes_lb]
+                    if faltam: raise RuntimeError(_t("DBC não encontrado para o DEF desta consulta: {1}").replace("{1}", ", ".join(faltam)))
+                    self.lb_dbcs.selection_clear(0, tk.END)
+                    for d in tarefa["dbcs"]: self.lb_dbcs.selection_set(nomes_lb[_normalizar_texto(os.path.basename(d))])
+                    try: self._atualizar_log_preview(force=True)
+                    except Exception: pass
                 try: pend = self.verificar_pendencias()
                 except Exception:
                     raise RuntimeError("não foi possível carregar a consulta (DEF ou arquivos não encontrados)")
                 if pend: raise RuntimeError("faltou definir: " + "; ".join(pend))
+                self._lote_cobrir()
                 self.executar_tabulacao()
         except Exception as ex:
             st["fim_item"] = ("erro", str(ex))
-        self.root.after(300, self._lote_vigiar)
+        self._lote_cobrir()
+        self.root.after(150, self._lote_vigiar)
+
+    def _lote_gravar_resultado(self, st):
+        k = st["i"]; saida = st["saida"]; tarefa = st["itens"][k]
+        if saida["um_arquivo"]:
+            w = max(2, len(str(len(st["itens"]))))
+            base = re.sub(r"[\[\]:*?/\\]", "_", f"{k + 1:0{w}d}_{tarefa['rotulo']}")[:31].strip() or f"{k + 1:0{w}d}"
+            nome = base; n = 2
+            while nome.lower() in st["planilhas"]:
+                suf = f" ({n})"; nome = base[:31 - len(suf)] + suf; n += 1
+            st["planilhas"].add(nome.lower())
+            ws = st["wb"].create_sheet(title=nome)
+            self._preencher_planilha_resultado(ws)
+            return nome
+        cam = os.path.join(st["pasta"], st["nomes"][k])
+        tmp = cam + ".tmp_tabwon"
+        self._exportar_com_log(tmp, saida["formato"], com_log=saida["formato"] != "csv")
+        os.replace(tmp, cam)
+        self._registrar_baixado(cam)
+        return os.path.basename(cam)
 
     def _lote_vigiar(self):
         st = getattr(self, "_lote", None)
         if not st: return
+        self._lote_cobrir()
         if st["fim_item"] is None:
             rodando = False
             try:
@@ -15064,46 +19480,87 @@ class TabWonApp:
                 novas = st["msgs"][st.get("msgs_ini", 0):]
                 st["fim_item"] = ("erro", novas[-1] if novas else "a consulta não iniciou")
             else:
-                self.root.after(300, self._lote_vigiar); return
-        e = st["itens"][st["i"]]
+                self.root.after(150, self._lote_vigiar); return
+        tarefa = st["itens"][st["i"]]
         tipo, msg = st["fim_item"]
         avisos = [m for m in st["msgs"][st.get("msgs_ini", 0):]]
         if tipo == "ok":
             try:
-                base = re.sub(r'[\\/:*?"<>|]', "_", e["nome"]).strip()[:120] or "consulta"
-                cam = os.path.join(st["pasta"], base + ".xlsx"); k = 2
-                while os.path.exists(cam): cam = os.path.join(st["pasta"], f"{base} ({k}).xlsx"); k += 1
-                self._exportar_com_log(cam, "xlsx")
-                self._registrar_baixado(cam)
-                st["resultados"].append((e["nome"], True, os.path.basename(cam), avisos))
+                destino = self._lote_gravar_resultado(st)
+                st["resultados"].append((tarefa["rotulo"], True, destino, avisos))
             except Exception as ex:
-                st["resultados"].append((e["nome"], False, f"erro ao gravar o XLSX: {ex}", avisos))
+                st["resultados"].append((tarefa["rotulo"], False, _t("erro ao gravar: {1}").replace("{1}", str(ex)), avisos))
         else:
-            st["resultados"].append((e["nome"], False, msg, avisos))
+            st["resultados"].append((tarefa["rotulo"], False, msg, avisos))
         st["i"] += 1
-        self.root.after(300, self._lote_proxima)
+        self._lote_cobrir()
+        self.root.after(150, self._lote_proxima)
 
     def _lote_concluiu(self, ok, msg=""):
         st = getattr(self, "_lote", None)
         if st and st.get("fim_item") is None: st["fim_item"] = ("ok" if ok else "erro", msg)
 
+    def _lote_salvar_pasta_unica(self, st):
+        wb = st["wb"]; ws = wb["Índice"]
+        cab = ["Nº", "Consulta", "DBC", "Planilha", "Situação"]
+        for ci, txt in enumerate(cab, start=1):
+            c = ws.cell(row=1, column=ci, value=txt)
+            c.fill = PatternFill("solid", fgColor="1F4E78"); c.font = Font(color="FFFFFF", bold=True)
+        for k, (rot, ok, info, _a) in enumerate(st["resultados"], start=1):
+            tarefa = st["itens"][k - 1]
+            dbcs = ", ".join(os.path.basename(d) for d in (tarefa["dbcs"] or [])) or _t("os da consulta")
+            ws.append([k, tarefa["entrada"]["nome"], dbcs, info if ok else "", _t("gravada") if ok else _texto_planilha(info)])
+        for col, larg in zip("ABCDE", (6, 40, 30, 34, 60)): ws.column_dimensions[col].width = larg
+        ws.freeze_panes = "A2"
+        cam = os.path.join(st["pasta"], st["nomes"][0]); tmp = cam + ".tmp_tabwon"
+        wb.save(tmp); os.replace(tmp, cam)
+        self._registrar_baixado(cam)
+        return cam
+
     def _lote_fim(self):
         st = self._lote; self._lote = None
         for n, f in st["orig"].items(): setattr(messagebox, n, f)
-        try: st["janela"].destroy()
+        try: st["lbl"].config(text=_t("Gravando e voltando a tela ao que era antes…")); st["janela"].update_idletasks()
         except Exception: pass
         ok = [r for r in st["resultados"] if r[1]]; falhas = [r for r in st["resultados"] if not r[1]]
-        linhas = [f"✓ {len(ok)} consulta(s) gravada(s) em {st['pasta']}"]
-        if falhas: linhas.append(f"✖ {len(falhas)} com problema:")
+        arquivo_unico = None
+        if st["wb"] is not None and st["resultados"]:
+            try: arquivo_unico = self._lote_salvar_pasta_unica(st)
+            except Exception as ex:
+                falhas.append((st["nomes"][0], False, _t("erro ao gravar: {1}").replace("{1}", str(ex)), []))
+                ok = []
+        if arquivo_unico:
+            linhas = [_t("✓ {1} tabulação(ões) gravada(s) em {2}").replace("{1}", str(len(ok))).replace("{2}", arquivo_unico)]
+        else:
+            linhas = [_t("✓ {1} tabulação(ões) gravada(s) em {2}").replace("{1}", str(len(ok))).replace("{2}", st["pasta"])]
+            for n, _, arq, _a in ok[:12]: linhas.append(f"   {arq}  ←  {n}")
+            if len(ok) > 12: linhas.append("   …")
+        if falhas: linhas.append(_t("✖ {1} com problema:").replace("{1}", str(len(falhas))))
         for n, _, m, _a in falhas: linhas.append(f"   • {n}: {str(m)[:200]}")
         if st["cancelar"] and st["i"] < len(st["itens"]):
-            linhas.append(f"Parado pelo usuário: {len(st['itens']) - st['i']} consulta(s) não executada(s).")
+            linhas.append(_t("Parado pelo usuário: {1} tabulação(ões) não executada(s).").replace(
+                "{1}", str(len(st["itens"]) - st["i"])))
         self._resultado_lote = st["resultados"]
-        if st["abrir"] and ok:
-            try: os.startfile(st["pasta"])
+        self._restaurar_tela_lote(st["saida"].get("estado_tela"))
+        for w_ in ("janela", "cobre"):
+            try: st[w_].destroy()
             except Exception: pass
-        _dialogo("Consultas em lote", "\n".join(linhas), [("OK", "ok")], "warning" if falhas else "info",
-                 None, 0, "ok")
+        try: self.root.update_idletasks()
+        except Exception: pass
+        botoes = ([("📂 Abrir a pasta", "abrir")] if ok else []) + [("✔ OK", "ok")]
+        escolha = _dialogo("Consultas em lote", "\n".join(linhas), botoes, "warning" if falhas else "info",
+                           None, 0, "ok")
+        if escolha == "abrir": self._abrir_pasta_lote(arquivo_unico or st["pasta"])
+
+    def _abrir_pasta_lote(self, alvo):
+        pasta = alvo if os.path.isdir(alvo) else os.path.dirname(os.path.abspath(alvo))
+        try:
+            if os.name == "nt":
+                if os.path.isfile(alvo): subprocess.Popen(["explorer", "/select,", os.path.normpath(alvo)])
+                else: os.startfile(pasta)
+            else: subprocess.Popen(["xdg-open", pasta])
+        except Exception as ex:
+            _log(f"Não foi possível abrir a pasta do lote: {ex}")
 
     def gerenciar_consultas_salvas(self):
         if not self.saved_logs_entries:
@@ -15114,13 +19571,18 @@ class TabWonApp:
         top.protocol("WM_DELETE_WINDOW", top.destroy)
         _bind_escape(top)
         tk.Label(top, text="Selecione uma consulta:", font=("Arial", 11, "bold"),
-                 bg=COR_FUNDO).pack(pady=10)
+                 bg=COR_FUNDO).pack(pady=(10, 0))
+        tk.Label(top, text="As cores indicam o identificador; as privadas (Particular) aparecem com fundo escuro.",
+                 font=("Arial", 8), fg="#757575", bg=COR_FUNDO).pack(pady=(0, 6))
         f_lb = tk.Frame(top, bg=COR_FUNDO); f_lb.pack(fill="both", expand=True, padx=15)
         sb = tk.Scrollbar(f_lb); sb.pack(side="right", fill="y")
         lb = tk.Listbox(f_lb, yscrollcommand=sb.set, font=("Arial", 10), selectmode="browse")
         lb.pack(side="left", fill="both", expand=True); sb.config(command=lb.yview)
         cfg_c = getattr(self, "_cfg", {}).get("consultas", {})
         pode_ren = cfg_c.get("renomear", True); pode_exc = cfg_c.get("excluir", True)
+        pode_privado = cfg_c.get("privado", True)
+        b_comp = None
+        lbl_info_c = tk.Label(top, text="", font=("Arial", 9), bg=COR_FUNDO, fg="#555555", anchor="w")
         _adicionar_tooltip(lb, "Duplo clique / Enter = Carregar ou executar" + ("; Delete = Excluir" if pode_exc else ""))
         botoes_sql = []
 
@@ -15146,6 +19608,7 @@ class TabWonApp:
             for e in self.saved_logs_entries:
                 pref = PREFIXO_SQL if e.get("sql") else (PREFIXO_SUPER if e.get("super") else PREFIXO_LOG)
                 lb.insert(tk.END, f"{_prefixo_alinhado(pref, lb)}{e['nome']}")
+            _colorir_lista_consultas(lb, self.saved_logs_entries)
             _ao_sel_lb()
         _repopular_lista()
 
@@ -15153,43 +19616,105 @@ class TabWonApp:
             try: top.grab_set(); top.focus_force(); lb.focus_set()
             except Exception: pass
 
-        def renomear():
+        def _rotulo_criador(us):
+            if not us: return "não registrado"
+            if _mesmo_usuario(us, _usuario_atual()): return "você"
+            nomes = dict(_usuarios_conhecidos(incluir_eu=True))
+            return _rotulo_usuario(us, nomes.get(us, ""))
+
+        def _info_sel(_=None):
+            s_ = lb.curselection()
+            if not s_:
+                lbl_info_c.config(text=""); return
+            en = self.saved_logs_entries[s_[0]]
+            sit = "🔒 Privada: só você vê" if en.get("privado") else "🌐 Pública: todos veem"
+            lbl_info_c.config(text=f"{sit}   ·   Criada por: {_rotulo_criador(en.get('criador'))}")
+            if b_comp is not None:
+                b_comp.config(state="normal" if en.get("privado") else "disabled")
+        lb.bind("<<ListboxSelect>>", _info_sel, add="+")
+
+        def editar():
             sel = lb.curselection()
             if not sel:
                 messagebox.showwarning("Aviso", "Selecione uma consulta.", parent=top); return
-            i = sel[0]; atual = self.saved_logs_entries[i]['nome']
+            i = sel[0]; ent = self.saved_logs_entries[i]; atual = ent['nome']
+            eh_priv = bool(ent.get("privado"))
+            sou_criador = _mesmo_usuario(ent.get("criador"), _usuario_atual())
+            pode_priv = eh_priv or (pode_privado and sou_criador)
             t = tk.Toplevel(top, bg=COR_FUNDO)
-            t.title("Renomear")
+            t.title("Editar consulta")
             t.transient(top); t.grab_set()
             t.protocol("WM_DELETE_WINDOW", lambda: (t.destroy(), _reassumir_foco()))
-            tk.Label(t, text="Novo nome:", font=("Arial", 11, "bold"),
-                     bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(20, 6))
-            campos = _campos_nome_consulta(t, atual)
+            tk.Label(t, text="✎ Editar consulta", font=("Arial", 12, "bold"), fg="#1976D2",
+                     bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(18, 2))
+            tk.Label(t, text=("Nome, identificador e privacidade." if pode_ren else "Privacidade da consulta."),
+                     font=("Arial", 9), fg="#555555", bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(0, 8))
+            campos = _campos_nome_consulta(t, atual, privado=eh_priv, permitir_privado=pode_priv, editar_nome=pode_ren,
+                                           dica_privado="Marcado: a consulta fica com o identificador Particular e só você a vê.\n"
+                                                        "Desmarcado: a consulta é publicada com o identificador escolhido\n"
+                                                        "e passa a aparecer para todos os usuários.")
             campos.pack(anchor="w", padx=30)
+            if pode_privado and not eh_priv and not sou_criador:
+                tk.Label(t, text="Só quem criou a consulta pode torná-la privada.", font=("Arial", 9, "italic"),
+                         fg="#757575", bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(6, 0))
             e = campos.entrada; e.focus_set()
+
             def fechar(ev=None): t.destroy(); _reassumir_foco()
+
             def ok(ev=None):
-                novo = campos.obter().strip()
-                if not novo or novo == atual: fechar(); return
-                existentes = {en['nome'] for k, en in enumerate(self.saved_logs_entries) if k != i}
-                if novo in existentes:
-                    messagebox.showwarning("Aviso", "Já existe.", parent=t); return
-                self.saved_logs_entries[i]['nome'] = novo
-                txt = self.saved_logs_entries[i]['texto']
-                self.saved_logs_entries[i]['texto'] = re.sub(
-                    r'^identificacao:\s*.+', f'identificacao: {novo}', txt, count=1)
+                novo = campos.obter().strip(); priv_novo = campos.privado()
+                if not novo: fechar(); return
+                if priv_novo == eh_priv and (novo == atual or not pode_ren): fechar(); return
+                if not pode_ren and priv_novo == eh_priv: fechar(); return
+                if any(_normalizar_texto(en['nome']) == _normalizar_texto(novo)
+                       for k, en in enumerate(self.saved_logs_entries) if k != i):
+                    messagebox.showwarning("Aviso", f"Já existe '{novo}'.", parent=t); return
+                criador = ent.get("criador") or (_usuario_atual() if priv_novo else "")
+                ent['nome'] = novo
+                ent['texto'] = _remontar_consulta(ent['texto'], nome=novo, privado=priv_novo, dono=_usuario_atual(),
+                                                  criador=criador)
                 self._salvar_logs_arquivo()
-                self.saved_logs_entries.sort(key=lambda x: _normalizar_texto(x['nome']))
-                _repopular_lista(); fechar()
-            e.bind("<Return>", ok); e.bind("<Escape>", fechar)
-            fb = tk.Frame(t, bg=COR_FUNDO); fb.pack(pady=15)
-            tk.Button(fb, text="Cancelar", command=fechar, bg="#9E9E9E", fg="white",
+                _repopular_lista()
+                k_ = next((k for k, en in enumerate(self.saved_logs_entries)
+                           if _normalizar_texto(en['nome']) == _normalizar_texto(novo)), None)
+                if k_ is not None:
+                    lb.selection_set(k_); lb.see(k_); _info_sel()
+                fechar()
+                if eh_priv and not priv_novo:
+                    messagebox.showinfo("Consulta publicada", f"'{novo}' foi publicada: agora aparece para todos.",
+                                        parent=top)
+                elif priv_novo and not eh_priv:
+                    messagebox.showinfo("Consulta privada", f"'{novo}' agora é privada: só você a vê.", parent=top)
+            e.bind("<Return>", ok); e.bind("<Escape>", fechar); t.bind("<Escape>", fechar)
+            fb_ = tk.Frame(t, bg=COR_FUNDO); fb_.pack(pady=15)
+            tk.Button(fb_, text="Cancelar", command=fechar, bg="#9E9E9E", fg="white",
                       font=("Arial", 10), width=12).pack(side="left", padx=6)
-            tk.Button(fb, text="✓ Renomear", command=ok, bg="#4CAF50", fg="white",
+            tk.Button(fb_, text="✓ Salvar", command=ok, bg="#4CAF50", fg="white",
                       font=("Arial", 10, "bold"), width=12).pack(side="left", padx=6)
             centralizar(t, top)
             try: t.after_idle(lambda: (e.focus_force(), e.icursor(tk.END)))
             except Exception: pass
+
+        def compartilhar():
+            sel = lb.curselection()
+            if not sel: return
+            ent = self.saved_logs_entries[sel[0]]
+            if not ent.get("privado"): return
+            usuarios = _usuarios_conhecidos()
+            if not usuarios:
+                messagebox.showinfo("Compartilhar", "Nenhum outro usuário usou o TabWon nesta pasta ainda.", parent=top)
+                return
+            escolhidos = _escolher_usuarios(top, "Compartilhar uma cópia",
+                                            f"Cada usuário escolhido recebe uma cópia privada de\n'{ent['nome']}'.\n"
+                                            "A sua consulta continua igual.", usuarios)
+            if not escolhidos: return
+            try: n = _compartilhar_consulta(ent['texto'], escolhidos)
+            except Exception as ex:
+                messagebox.showerror("Compartilhar", f"Não foi possível compartilhar:\n{ex}", parent=top); return
+            self.carregar_logs_salvos()
+            messagebox.showinfo("Compartilhar", f"Cópia enviada para {n} usuário(s). Ela aparece como privada para cada um.",
+                                parent=top)
+            _reassumir_foco()
 
         def excluir():
             sel = lb.curselection()
@@ -15225,11 +19750,19 @@ class TabWonApp:
                             fg="white", font=("Arial", 10, "bold"), width=12)
         b_carr.pack(side="left", padx=3)
         _adicionar_tooltip(b_carr, "Carregar a consulta selecionada (consulta SQL: executa e mostra o resultado)")
-        if pode_ren:
-            b_ren = tk.Button(fb, text="✎ Renomear", command=renomear, bg="#FF9800",
+        tem_priv = any(en.get("privado") for en in self.saved_logs_entries)
+        if pode_ren or pode_privado or tem_priv:
+            b_ren = tk.Button(fb, text="✎ Editar", command=editar, bg="#FF9800",
                                fg="white", font=("Arial", 10, "bold"), width=12)
             b_ren.pack(side="left", padx=3)
-            _adicionar_tooltip(b_ren, "Renomear a consulta selecionada")
+            _adicionar_tooltip(b_ren, "Editar nome, identificador e privacidade da consulta selecionada\n"
+                                      "(publicar uma consulta privada ou torná-la privada)")
+        if pode_privado or tem_priv:
+            b_comp = tk.Button(fb, text="👥 Compartilhar", command=compartilhar, bg="#6A1B9A",
+                               fg="white", font=("Arial", 10, "bold"), width=14, state="disabled")
+            b_comp.pack(side="left", padx=3)
+            _adicionar_tooltip(b_comp, "Envia uma cópia da consulta privada selecionada para outro usuário\n"
+                                       "que já usou o TabWon (a cópia também fica privada, só para ele)")
         if pode_exc:
             b_exc = tk.Button(fb, text="🗑 Excluir", command=excluir, bg="#F44336",
                                fg="white", font=("Arial", 10, "bold"), width=12)
@@ -15244,6 +19777,11 @@ class TabWonApp:
                            fg="white", font=("Arial", 10, "bold"), width=10)
         b_fec.pack(side="right", padx=3)
         _adicionar_tooltip(b_fec, "Fechar")
+        lbl_info_c.pack(fill="x", padx=15, pady=(0, 8), before=fb)
+        top.geometry("760x480")
+        if self.saved_logs_entries:
+            lb.selection_set(0); _ao_sel_lb(); _info_sel()
+        top._api = {"lb": lb, "editar": editar, "compartilhar": compartilhar, "excluir": excluir, "info": lbl_info_c}
         centralizar(top, self.root)
 
     def mostrar_campos(self, mostrar):
@@ -15862,6 +20400,133 @@ class TabWonApp:
         n_chars = cnv["n_chars"] if cnv else None
         return self._serie_normalizada(df, item["coluna"], n_chars, cache_series, pos), codigos
 
+    def _diagnostico_nao_classificados(self, df, linha_info, coluna_info, inv_l, inv_c, ef):
+        linhas = ["Todos os registros têm códigos não classificados na linha ou na coluna (Não classificados = Ignorar)."]
+        for modelo, item, inv in (('Linha "{1}" (campo {2}, posição {3}, {4} caracteres): nenhum valor do arquivo está no CNV.', linha_info, inv_l),
+                                  ('Coluna "{1}" (campo {2}, posição {3}, {4} caracteres): nenhum valor do arquivo está no CNV.', coluna_info, inv_c)):
+            if not item or inv is None or not bool(inv.all()): continue
+            try:
+                cnv = ler_cnv(item["cnv"])
+                largura = _largura_cnv_item(item)
+                col = ef(item)["coluna"]
+                vals = df[col].astype(str).dropna().unique()[:6].tolist()
+                cods = list((cnv or {}).get("mapa") or {})[:6]
+                linhas.append("")
+                linhas.append(modelo.replace("{1}", str(item["nome"])).replace("{2}", str(item["coluna"]))
+                              .replace("{3}", str(item.get("pos", 1) or 1)).replace("{4}", str(largura)))
+                linhas.append("Valores do arquivo (exemplos): " + ", ".join(repr(v) for v in vals))
+                linhas.append("Códigos do CNV (exemplos): " + ", ".join(cods))
+            except Exception as ex:
+                _log(f"Diagnóstico de não classificados: {ex}")
+        return "\n".join(linhas)
+
+    def _mostrar_debug_sem_registros(self):
+        linhas = ["[Debug de Filtros]"] + list(getattr(self, "_debug_sem_registros", None) or [])
+        messagebox.showinfo("Mais informações", "\n".join(linhas), parent=self.root)
+
+    def _pivot_zerado(self, linha_info, coluna_info, incrementos, ign_linhas, ign_colunas):
+        index_col = linha_info["coluna"]
+        cnv_l = ler_cnv(linha_info["cnv"]) if linha_info.get("cnv") and _cnv_existe(linha_info["cnv"]) else None
+        so_freq = not incrementos or all(_normalizar_texto(inc["nome"]) == "frequencia" for inc in incrementos)
+        cnv_c = (ler_cnv(coluna_info["cnv"]) if coluna_info and coluna_info.get("cnv") and _cnv_existe(coluna_info["cnv"])
+                 else None)
+        if coluna_info and cnv_c and cnv_c["cats"] and not ign_colunas:
+            pref = [f"{inc['nome']} - " for inc in incrementos] if (len(incrementos) > 1 and not so_freq) else [""]
+            colunas = [p + c for p in pref for c in cnv_c["cats"]]
+        elif so_freq: colunas = ["Frequencia"]
+        else: colunas = list(dict.fromkeys(inc["nome"] for inc in incrementos))
+        linhas = [] if ign_linhas else (list(cnv_l["cats"]) if cnv_l and cnv_l["cats"] and not cnv_l["dbf"] else [])
+        pivot = pd.DataFrame(0, index=pd.Index(linhas, name=index_col, dtype=object), columns=colunas)
+        subtotais = {}
+        if linhas: pivot, subtotais = _aplicar_subtotais(pivot, cnv_l)
+        return pivot, subtotais, cnv_l
+
+    def _conferir_filtros_sem_cache(self, dbcs, colunas, seletividade, cancelado=None):
+        res = {"refeito": False, "texto": ""}
+        usados = [d for d in dict.fromkeys(dbcs) if os.path.exists(d)]
+        com_cache = {d: _cache_valido(d) for d in usados}
+        com_cache = {d: c for d, c in com_cache.items() if c}
+        conferidos = self.__dict__.setdefault("_caches_conferidos", set())
+
+        def _marca(c):
+            try:
+                st = os.stat(c); return (os.path.normcase(c), st.st_mtime_ns, st.st_size)
+            except OSError: return None
+        if com_cache and all(_marca(c) in conferidos for c in com_cache.values()):
+            res["texto"] = "Cache Parquet: os DBC já foram conferidos sem o cache nesta sessão, e o cache está correto."
+            return res
+        if not com_cache:
+            if usados: res["texto"] = "Cache Parquet: os arquivos foram lidos direto dos DBC, sem cache."
+            return res
+        if not os.path.exists(CONVERSOR_EXE): return res
+        zeros = [nome for q, _n, nome in seletividade if q == 0]
+        itens = [s for s in self.selecoes_ativas if s["nome"] in zeros]
+        if not itens: return res
+        try:
+            self.root.after(0, lambda: self.progress_panel.lbl_status.config(
+                text="Conferindo os DBC sem o cache Parquet...", fg=COR_AVISO))
+        except Exception: pass
+        pasta = _criar_pasta_lote()
+        try:
+            lista = list(com_cache)
+            jobs = max(1, min(len(lista), (os.cpu_count() or 2) // 2))
+            try:
+                _rodar_conversor(["--lote", pasta] + lista + ["--jobs", str(jobs)], cancelado,
+                                 timeout=600 + 300 * len(lista))
+            except Exception as ex:
+                if "Cancelado" in str(ex): raise
+                _log(f"Conferência sem cache falhou: {ex}")
+                return res
+            frescos = {}
+            for d in lista:
+                g = os.path.join(pasta, os.path.splitext(os.path.basename(d))[0] + ".parquet")
+                if os.path.exists(g): frescos[d] = g
+            if not frescos: return res
+            continuacoes = _mapa_continuacoes(itens, list(frescos))
+            cols = list(dict.fromkeys([s["coluna"] for s in itens] + _colunas_continuacoes(continuacoes)))
+            partes = []
+            for g in frescos.values():
+                try: partes.append(_ler_parquet(g, cols))
+                except Exception as ex: _log(f"Conferência sem cache: leitura de {g} falhou: {ex}")
+            if not partes: return res
+            df = pd.concat(partes, ignore_index=True) if len(partes) > 1 else partes[0]
+            df = _montar_continuacoes(df, continuacoes)
+            cs, cc = {}, {}
+            encontrou = False
+            for item in itens:
+                item = _item_efetivo(item, continuacoes)
+                if item["coluna"] not in df.columns: continue
+                serie, conjunto = self._serie_e_conjunto_filtro(df, item, item["nome"], cs, cc)
+                if conjunto and bool(serie.isin(conjunto).any()): encontrou = True
+            if not encontrou:
+                conferidos.update(_marca(com_cache[d]) for d in frescos)
+                res["texto"] = ("Cache Parquet: os DBC foram lidos de novo, sem o cache, e também não têm esses códigos. "
+                                "O cache está correto.")
+                return res
+            refeitos, falhas = [], []
+            for d, g in frescos.items():
+                velho = com_cache[d]
+                try:
+                    if os.path.exists(velho): os.replace(g, velho)
+                    else: _guardar_no_cache(d, g, _info_cache(d))
+                    try: _registrar_no_index(d, _info_cache(d))
+                    except Exception: pass
+                    refeitos.append(os.path.basename(d))
+                except OSError as ex:
+                    _log(f"Não foi possível trocar o cache de {os.path.basename(d)}: {ex}")
+                    falhas.append(os.path.basename(d))
+            if refeitos and not falhas:
+                res["refeito"] = True
+                res["texto"] = (f"O cache Parquet de {len(refeitos)} arquivo(s) não correspondia ao DBC e foi refeito "
+                                f"automaticamente: {', '.join(refeitos)}.")
+            else:
+                lista = ", ".join(falhas or refeitos)
+                res["texto"] = (f"O cache Parquet não corresponde ao DBC em: {lista}. Feche o TabWon nos outros "
+                                "computadores e tabule de novo para refazê-lo.")
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
+        return res
+
     def _codigos_do_filtro(self, nome_sel, cache_codes):
         if nome_sel in cache_codes: return cache_codes[nome_sel]
         conjunto = set(self.filtros_ativos.get(nome_sel, set()))
@@ -15899,6 +20564,12 @@ class TabWonApp:
             try:
                 colunas = self._colunas_necessarias(linha_info, coluna_info, incrementos, filtros)
                 cancelado = lambda: self.progress_panel.cancelado
+                continuacoes = _mapa_continuacoes(
+                    [linha_info, coluna_info] + [s for s in self.selecoes_ativas if s["nome"] in (filtros or {})],
+                    dbcs_escolhidos)
+                if continuacoes and colunas is not None:
+                    colunas.extend(c for c in _colunas_continuacoes(continuacoes) if c not in colunas)
+                _ef = lambda item: _item_efetivo(item, continuacoes)
                 erros_conv = {}
                 try:
                     erros_conv = _converter_para_cache(dbcs_escolhidos, cancelado, self._avisar_conversao)
@@ -15913,43 +20584,83 @@ class TabWonApp:
                     if dbc in erros_conv: return None, f"{os.path.basename(dbc)}: {erros_conv[dbc]}"
                     try: return _ler_dbc_com_cache(dbc, colunas), None
                     except Exception as ex: return None, f"{os.path.basename(dbc)}: {ex}"
-                dfs, erros, regs = [], [], 0
-                with ThreadPoolExecutor(max_workers=min(8, max(1, os.cpu_count() or 2))) as ex:
-                    for df, err in ex.map(_ler, dbcs_escolhidos):
-                        if self.progress_panel.cancelado:
-                            raise Exception("Cancelado pelo usuário")
-                        if err: erros.append(err)
-                        elif df is not None: regs += len(df); dfs.append(df)
-                if not dfs:
-                    raise Exception("Nenhum DBC pôde ser lido.\n" + "\n".join(erros))
-                df = pd.concat(dfs, ignore_index=True) if len(dfs) > 1 else dfs[0]
-                del dfs
-                total_original = len(df)
-                if filtros:
-                    cache_series = {}; cache_codes = {}; seletividade = []
-                    for nome_sel in filtros:
-                        item = next((s for s in self.selecoes_ativas if s["nome"] == nome_sel), None)
-                        if not item or item["coluna"] not in df.columns: continue
-                        serie, conjunto = self._serie_e_conjunto_filtro(df, item, nome_sel, cache_series, cache_codes)
-                        if not conjunto: continue
-                        qtd = int(serie.isin(conjunto).sum())
-                        seletividade.append((qtd, len(conjunto), nome_sel))
-                    seletividade.sort(key=lambda t: (t[0], -t[1]))
-                    for _, _, nome_sel in seletividade:
-                        if df.empty: break
-                        item = next((s for s in self.selecoes_ativas if s["nome"] == nome_sel), None)
-                        if not item or item["coluna"] not in df.columns: continue
-                        serie, conjunto = self._serie_e_conjunto_filtro(df, item, nome_sel, cache_series, cache_codes)
-                        if not conjunto: continue
-                        mascara = serie.isin(conjunto)
-                        if not mascara.index.equals(df.index): mascara = mascara.reindex(df.index, fill_value=False)
-                        df = df[mascara]
-                if df.empty: raise Exception("Após os filtros, não restaram registros.")
+
+                def _ler_e_filtrar():
+                    dfs, erros, regs = [], [], 0
+                    with ThreadPoolExecutor(max_workers=min(8, max(1, os.cpu_count() or 2))) as ex:
+                        for df, err in ex.map(_ler, dbcs_escolhidos):
+                            if self.progress_panel.cancelado:
+                                raise Exception("Cancelado pelo usuário")
+                            if err: erros.append(err)
+                            elif df is not None: regs += len(df); dfs.append(df)
+                    if not dfs:
+                        raise Exception("Nenhum DBC pôde ser lido.\n" + "\n".join(erros))
+                    df = pd.concat(dfs, ignore_index=True) if len(dfs) > 1 else dfs[0]
+                    del dfs
+                    df = _montar_continuacoes(df, continuacoes)
+                    df_orig = df; cache_series = {}; cache_codes = {}; seletividade = []
+                    if filtros:
+                        for nome_sel in filtros:
+                            item = _ef(next((s for s in self.selecoes_ativas if s["nome"] == nome_sel), None))
+                            if not item or item["coluna"] not in df.columns: continue
+                            serie, conjunto = self._serie_e_conjunto_filtro(df, item, nome_sel, cache_series, cache_codes)
+                            if not conjunto: continue
+                            qtd = int(serie.isin(conjunto).sum())
+                            seletividade.append((qtd, len(conjunto), nome_sel))
+                        seletividade.sort(key=lambda t: (t[0], -t[1]))
+                        for _, _, nome_sel in seletividade:
+                            if df.empty: break
+                            item = _ef(next((s for s in self.selecoes_ativas if s["nome"] == nome_sel), None))
+                            if not item or item["coluna"] not in df.columns: continue
+                            serie, conjunto = self._serie_e_conjunto_filtro(df, item, nome_sel, cache_series, cache_codes)
+                            if not conjunto: continue
+                            mascara = serie.isin(conjunto)
+                            if not mascara.index.equals(df.index): mascara = mascara.reindex(df.index, fill_value=False)
+                            df = df[mascara]
+                    return df, df_orig, cache_series, cache_codes, seletividade, regs, erros
+
+                df, df_orig, cache_series, cache_codes, seletividade, regs, erros = _ler_e_filtrar()
+                conferencia = None
+                if df.empty and filtros and any(q == 0 for q, _n, _s in seletividade):
+                    conferencia = self._conferir_filtros_sem_cache(dbcs_escolhidos, colunas, seletividade, cancelado)
+                    if conferencia.get("refeito"):
+                        df, df_orig, cache_series, cache_codes, seletividade, regs, erros = _ler_e_filtrar()
+                total_original = len(df_orig)
+                if df.empty:
+                    if filtros and seletividade:
+                        todos_encontram = all(q > 0 for q, _n, _s in seletividade)
+                        del df_orig
+                        pivot_df, subtotais, cnv_l = self._pivot_zerado(linha_info, coluna_info, incrementos,
+                                                                        ign_linhas, ign_colunas)
+                        pivot_df.loc["TOTAL"] = 0
+                        colunas_originais = list(pivot_df.columns); coluna_total = None
+                        if coluna_info and len(colunas_originais) > 1:
+                            coluna_total = next(n for n in (NOME_COLUNA_TOTAL, "Total tabulado (linha)", "Σ Total tabulado")
+                                                if n not in pivot_df.columns)
+                            pivot_df[coluna_total] = 0
+                        debug = ["Nenhum registro atendeu às seleções ativas, por isso a tabela mostra zeros.",
+                                 "Cada seleção encontra registros, mas nenhum registro atende a todas ao mesmo tempo."
+                                 if todos_encontram else
+                                 "O que conferir: se o CNV da seleção corresponde ao campo e à posição definidos no DEF, "
+                                 "ou se as tabelas escolhidas têm esses códigos."]
+                        self._resultado_meta = {"subtotais": subtotais, "ordem_cnv": bool(cnv_l and not cnv_l["dbf"]),
+                                                "coluna_total": coluna_total, "colunas_originais": colunas_originais,
+                                                "sem_registros": debug}
+                        erros = list(erros) + debug
+                        fim = time.time(); tempo_seg = int(fim - inicio)
+                        tempo_str = _formatar_hhmmss(tempo_seg)
+                        self.root.after(0, lambda: self.finalizar_sucesso(
+                            pivot_df, regs, tempo_str, erros, total_original, tempo_seg))
+                        return
+                    raise Exception("Após os filtros, não restaram registros.")
+                if conferencia and conferencia.get("refeito"):
+                    erros = list(erros) + [conferencia["texto"]]
+                del df_orig
                 index_col = linha_info["coluna"]
                 columns_col = coluna_info["coluna"] if coluna_info else None
                 df = df.copy()
-                serie_l = _converter_serie(df[index_col], linha_info)
-                serie_c = _converter_serie(df[columns_col], coluna_info) if columns_col else None
+                serie_l = _converter_serie(df[_ef(linha_info)["coluna"]], linha_info)
+                serie_c = _converter_serie(df[_ef(coluna_info)["coluna"]], coluna_info) if columns_col else None
                 modo_nc = int(getattr(self, "_modo_nc_exec", 0) or 0)
                 serie_l, extras_l, inv_l = _tratar_nao_classificados(serie_l, linha_info, modo_nc)
                 inv_c = None
@@ -15960,11 +20671,13 @@ class TabWonApp:
                     for inv in (inv_l, inv_c):
                         if inv is not None: descartar = inv if descartar is None else (descartar | inv)
                     if descartar is not None and descartar.any():
+                        df_nc = df
                         manter = ~descartar
                         df = df[manter]; serie_l = serie_l[manter]
                         if serie_c is not None: serie_c = serie_c[manter]
-                        if df.empty: raise Exception("Todos os registros têm códigos não classificados na linha "
-                                                     "ou na coluna (Não classificados = Ignorar).")
+                        if df.empty:
+                            raise Exception(self._diagnostico_nao_classificados(
+                                df_nc, linha_info, coluna_info, inv_l, inv_c, _ef))
                 df[index_col] = serie_l
                 if columns_col:
                     if columns_col == index_col: columns_col = columns_col + " (coluna)"
@@ -16074,6 +20787,9 @@ class TabWonApp:
         self._ordem_cnv = bool(meta.get("ordem_cnv"))
         self._ordenado_por_ato = False
         rsql = getattr(self, "_resultado_sql", None)
+        self._aviso_sem_registros = bool(meta.get("sem_registros")) and not rsql
+        self._debug_sem_registros = list(meta.get("sem_registros") or []) if self._aviso_sem_registros else []
+        if self._resultado_meta is not None: self._resultado_meta.pop("sem_registros", None)
         if rsql:
             self.log_texto = _texto_consulta_sql(rsql["sql"], rsql["tabelas"], rsql.get("modelo"))
         else:
@@ -16724,9 +21440,9 @@ class TabWonApp:
                         startangle=90, counterclock=False,
                         wedgeprops={"edgecolor": "white", "linewidth": 0.8},
                         textprops={"fontsize": 7, "color": "#000000", "fontweight": "bold"})
-                    for _t in _:
-                        if _t.get_text():
-                            _t.set_bbox({"boxstyle": "round,pad=0.15", "facecolor": "white",
+                    for txt_pct in _:
+                        if txt_pct.get_text():
+                            txt_pct.set_bbox({"boxstyle": "round,pad=0.15", "facecolor": "white",
                                          "edgecolor": "none", "alpha": 0.75})
                     ax.axis("equal")
                     n_fatias = len(ls)
@@ -17971,6 +22687,16 @@ class TabWonApp:
             self.lbl_titulo_export_ref.bind("<Double-Button-1>",
                                              lambda e: self.abrir_modal_detalhes())
         else: self.lbl_titulo_export_ref = None
+        if getattr(self, "_aviso_sem_registros", False):
+            faixa = tk.Frame(self.frame_tree, bg="#FFF3E0")
+            faixa.pack(fill="x", padx=4, pady=(0, 4))
+            tk.Label(faixa, text="ℹ As seleções ativas não retornaram nenhum registro: a tabela mostra zeros.",
+                     bg="#FFF3E0", fg="#E65100", font=("Arial", 9, "bold"), anchor="w", padx=8, pady=3).pack(side="left")
+            lnk = tk.Label(faixa, text="Mais informações", bg="#FFF3E0", fg="#1565C0", cursor="hand2",
+                           font=("Arial", 9, "bold", "underline"), padx=4, pady=3)
+            lnk.pack(side="left")
+            lnk.bind("<Button-1>", lambda e: self._mostrar_debug_sem_registros())
+            self._lnk_mais_info = lnk
         COR_ID_FUNDO = "#FAFAFA"; COR_ID_BORDA = "#EEEEEE"
         LARGURA_ROW_LABEL = 40; ALTURA_LETRAS = 18
         frame = tk.Frame(self.frame_tree, bg=COR_FUNDO); frame.pack(fill="both", expand=True)
@@ -18003,9 +22729,11 @@ class TabWonApp:
         self.tree.pack(side="left", fill="both", expand=True)
         def _on_yscroll(*args):
             sby.set(*args); self.root.after_idle(self._redesenhar_numeros); self.root.after_idle(self._sel_redesenhar)
+            self.root.after_idle(self._reposicionar_marca_busca)
         self.tree.config(yscrollcommand=_on_yscroll)
         def _on_xscroll(*args):
             sbx.set(*args); self.root.after_idle(self._redesenhar_letras); self.root.after_idle(self._sel_redesenhar)
+            self.root.after_idle(self._reposicionar_marca_busca)
         self.tree.config(xscrollcommand=_on_xscroll)
         for i_c, c in enumerate(cols):
             texto = str(c)
@@ -18022,8 +22750,10 @@ class TabWonApp:
             self.tree.bind("<ButtonPress-1>", self._sel_press, add="+")
             self.tree.bind("<B1-Motion>", self._sel_motion, add="+")
             self.tree.bind("<ButtonRelease-1>", self._sel_release, add="+")
-            for seq in ("<Control-c>", "<Control-C>", "<Control-Insert>"):
+            for seq in ("<Control-c>", "<Control-Insert>"):
                 self.tree.bind(seq, lambda e: (self._sel_copiar(), "break")[1])
+            self.tree.bind("<Control-C>", lambda e: (self._sel_copiar(bool(e.state & 0x0001)), "break")[1])
+            self.tree.bind("<Control-Shift-C>", lambda e: (self._sel_copiar(True), "break")[1])
             for seq in ("<Control-a>", "<Control-A>"):
                 self.tree.bind(seq, lambda e: (self._sel_tudo(), "break")[1])
             self.tree.bind("<Escape>", lambda e: self._sel_limpar())
@@ -18103,8 +22833,8 @@ class TabWonApp:
                 m.add_separator()
                 if nl * nc > 1:
                     m.add_command(label=f"📋 Copiar seleção ({nl} × {nc})  Ctrl+C", command=self._sel_copiar)
+                m.add_command(label="📋 Copiar seleção com títulos  Ctrl+Shift+C", command=lambda: self._sel_copiar(True))
                 m.add_command(label="📋 Copiar valor", command=lambda: self._copiar_valor_celula(row_id, col_id))
-                m.add_command(label="🔎 Selecionar texto", command=lambda: self._selecionar_texto_celula(row_id, col_id))
             if getattr(self, "_coluna_total", None) and not getattr(self, "transposto", False):
                 m.add_separator()
                 if getattr(self, "mostrar_coluna_total", False):
@@ -18219,20 +22949,25 @@ class TabWonApp:
         m = tk.Menu(self.root, tearoff=0, font=("Arial", 11))
         nl, nc = self._sel_dimensoes()
         m.add_command(label=f"📋 Copiar seleção ({nl} × {nc})  Ctrl+C", command=self._sel_copiar)
+        m.add_command(label="📋 Copiar seleção com títulos  Ctrl+Shift+C", command=lambda: self._sel_copiar(True))
         try: m.tk_popup(event.x_root, event.y_root)
         finally: m.grab_release()
 
-    def _sel_texto(self):
+    def _sel_texto(self, titulos=False):
         lim = self._sel_limites()
         if not lim or self.tree is None: return ""
         filhos = self.tree.get_children(); linhas = []
+        if titulos:
+            cols = self.tree["columns"]
+            linhas.append("\t".join(re.sub(r"\s*[▲▼]$", "", str(self.tree.heading(cols[c_], "text")).strip())
+                                    for c_ in range(lim[2], min(lim[3], len(cols) - 1) + 1)))
         for r_ in range(lim[0], min(lim[1], len(filhos) - 1) + 1):
             vals = self.tree.item(filhos[r_], "values")
             linhas.append("\t".join(str(vals[c_]) if c_ < len(vals) else "" for c_ in range(lim[2], lim[3] + 1)))
         return "\n".join(linhas)
 
-    def _sel_copiar(self):
-        txt = self._sel_texto()
+    def _sel_copiar(self, titulos=False):
+        txt = self._sel_texto(titulos)
         if not txt: return
         try:
             self.root.clipboard_clear(); self.root.clipboard_append(txt)
@@ -18365,9 +23100,6 @@ class TabWonApp:
             regiao = self.tree.identify_region(event.x, event.y)
             if regiao == "separator":
                 self._autoajustar_colunas_tree()
-            elif regiao in ("cell", "tree"):
-                row_id = self.tree.identify_row(event.y); col_id = self.tree.identify_column(event.x)
-                if row_id and col_id: self._selecionar_texto_celula(row_id, col_id)
         except Exception: pass
 
     def _texto_celula(self, row_id, col_id):
@@ -18388,33 +23120,6 @@ class TabWonApp:
         try:
             if e is not None and e.winfo_exists(): e.destroy()
         except Exception: pass
-
-    def _selecionar_texto_celula(self, row_id, col_id):
-        self._fechar_selecao_celula()
-        try:
-            bbox = self.tree.bbox(row_id, col_id)
-            if not bbox: return
-            x, y, w, h = bbox
-            var = tk.StringVar(value=self._texto_celula(row_id, col_id))
-            e = tk.Entry(self.tree, textvariable=var, state="readonly", font=self._fonte_tabela(), relief="solid",
-                         bd=1, readonlybackground="#FFFDE7", fg="#000000", highlightthickness=0)
-            e._var = var
-            e.place(x=x, y=y, width=max(w, 80), height=h)
-            self._entrada_celula = e
-            e.focus_set(); e.select_range(0, "end"); e.icursor("end")
-            for ev in ("<Escape>", "<Return>", "<FocusOut>"): e.bind(ev, self._fechar_selecao_celula)
-
-            def _acompanhar():
-                if getattr(self, "_entrada_celula", None) is not e: return
-                try:
-                    if not e.winfo_exists(): return
-                    b = self.tree.bbox(row_id, col_id)
-                    if not b: self._fechar_selecao_celula(); return
-                    e.place_configure(x=b[0], y=b[1], width=max(b[2], 80), height=b[3])
-                    e.after(150, _acompanhar)
-                except Exception: self._fechar_selecao_celula()
-            e.after(150, _acompanhar)
-        except Exception as ex: _log(f"_selecionar_texto_celula: {ex}")
 
     def _on_heading_press(self, event):
         try:
@@ -19300,24 +24005,43 @@ class TabWonApp:
         return self._mover_linhas(linhas or [], str(kw.get("posicao", "topo")).strip())
 
     def _remover_marca_busca(self):
+        self._marca_busca_pos = None
         m = getattr(self, "_marca_busca", None)
         if m is not None:
             try: m.destroy()
             except Exception: pass
         self._marca_busca = None
 
+    def _tela_resultado_ativa(self):
+        try:
+            return (self.df_resultado is not None and getattr(self, "tree", None) is not None
+                    and bool(self.tree.winfo_exists()) and bool(self.tree.winfo_ismapped()))
+        except Exception: return False
+
     def _marcar_celula(self, item, coluna_idx, texto):
         self._remover_marca_busca()
         try:
-            self.tree.see(item); self.tree.update_idletasks()
-            bb = self.tree.bbox(item, f"#{coluna_idx + 1}")
-            if not bb: return
-            x, y, w, h = bb
-            m = tk.Label(self.tree, text=texto, bg="#FFEB3B", fg="#000000", relief="solid", bd=1,
-                         font=("Arial", 9, "bold"), anchor=("w" if coluna_idx == 0 else "e"), padx=3)
-            m.place(x=x, y=y, width=w, height=h)
+            self._sel_cel = None; self._sel_redesenhar()
+            m = tk.Label(self.tree, text=texto, bg="#E65100", fg="#FFFFFF", relief="solid", bd=2,
+                         font=("Arial", self._fonte_tabela(), "bold"), anchor=("w" if coluna_idx == 0 else "e"), padx=3)
             m.bind("<Button-1>", lambda e: self._remover_marca_busca())
-            self._marca_busca = m
+            for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                m.bind(seq, lambda e, l_=m: self._sel_repassar(l_, e, "roda"))
+            self._marca_busca = m; self._marca_busca_pos = (item, coluna_idx)
+            self.tree.see(item)
+            self._reposicionar_marca_busca()
+            for ms in (60, 200, 500, 1000): self.root.after(ms, self._reposicionar_marca_busca)
+        except Exception: pass
+
+    def _reposicionar_marca_busca(self):
+        m = getattr(self, "_marca_busca", None); pos = getattr(self, "_marca_busca_pos", None)
+        if m is None or pos is None: return
+        try:
+            if not m.winfo_exists() or not self.tree.exists(pos[0]): self._remover_marca_busca(); return
+            self.tree.update_idletasks()
+            bb = self.tree.bbox(pos[0], f"#{pos[1] + 1}")
+            if not bb or bb[0] + bb[2] <= 0 or bb[0] >= self.tree.winfo_width(): m.place_forget(); return
+            m.place(x=bb[0], y=bb[1], width=bb[2], height=bb[3]); m.lift()
         except Exception: pass
 
     def abrir_busca(self):
@@ -19400,7 +24124,9 @@ class TabWonApp:
                 if c < len(vals) and _casa(alvo, vals[c]):
                     est["pos"] = k
                     it = itens[r]
-                    self.tree.selection_set(it); self.tree.focus(it); self.tree.see(it)
+                    if self._destaques: self.tree.selection_remove(*self.tree.selection())
+                    else: self.tree.selection_set(it)
+                    self.tree.focus(it); self.tree.see(it)
                     self._marcar_celula(it, c, vals[c])
                     col_nome = self._rotulo_primeira() if c == 0 else str(self.df_resultado.columns[c - 1])
                     lbl.config(text=f"Encontrado na linha {r + 1}, coluna \"{col_nome}\": {vals[c]}", fg="#2E7D32")
@@ -19438,7 +24164,7 @@ class TabWonApp:
         except Exception: pass
         cfg = _ler_config_ini()
         top = tk.Toplevel(self.root, bg=COR_FUNDO); top.title("Configurações avançadas")
-        top.transient(self.root); top.geometry("820x700"); top.minsize(760, 600)
+        top.transient(self.root); top.geometry("820x715"); top.minsize(760, 615)
         self._janela_cfg_avancada = top
         tk.Label(top, text="🛠 Configurações avançadas", font=("Arial", 14, "bold"), bg="#37474F", fg="white",
                  pady=10).pack(fill="x")
@@ -19498,14 +24224,43 @@ class TabWonApp:
         lf = tk.LabelFrame(a1, text=" Itens do menu ⚙ ", bg=COR_FUNDO, fg=COR_CABECALHO,
                            font=("Arial", 10, "bold"), padx=10, pady=6)
         lf.pack(fill="x")
-        chk(lf, "editores", "Criação e edição de DEF e CNV", cfg["menu"]["editores"], "")
-        chk(lf, "consultorsql", "Consultor SQL", cfg["menu"]["consultorsql"], "")
-        chk(lf, "conversor", "Conversor DBF ⟺ DBC", cfg["menu"]["conversor"], "")
+
+        def _colunas(pai):
+            fc = tk.Frame(pai, bg=COR_FUNDO); fc.pack(fill="x")
+            fc.columnconfigure(0, weight=1, uniform="cfgcol"); fc.columnconfigure(1, weight=1, uniform="cfgcol")
+            ca = tk.Frame(fc, bg=COR_FUNDO); ca.grid(row=0, column=0, sticky="nw")
+            cb_ = tk.Frame(fc, bg=COR_FUNDO); cb_.grid(row=0, column=1, sticky="nw")
+            return ca, cb_
+        ca, cb2 = _colunas(lf)
+        chk(ca, "editores", "Criação e edição de DEF e CNV", cfg["menu"]["editores"], "")
+        chk(ca, "consultorsql", "Consultor SQL", cfg["menu"]["consultorsql"], "")
+        chk(ca, "conversor", "Conversor DBF ⟺ DBC", cfg["menu"]["conversor"], "")
+        chk(cb2, "estruturadbf", "Ver estrutura DBF", cfg["menu"].get("estruturadbf", True),
+            "Mostra os campos de um DBF (nome, tipo e tamanho) e exporta o CREATE TABLE em SQL")
+        chk(cb2, "analises", "Análises cruzadas", cfg["menu"].get("analises", True),
+            "Monta consultas ligando campos de vários DBF, como no Access")
+        chk(cb2, "analisesrede", "↳ permitir pastas da rede nas análises", cfg.get("analises", {}).get("rede", False),
+            "Desmarcado: as Análises cruzadas só aceitam pastas deste computador")
+        chk_rede = cb2.winfo_children()[-1]; chk_rede.pack_configure(padx=(22, 0))
+        V["analises"].trace_add("write", lambda *_: chk_rede.config(state="normal" if V["analises"].get() else "disabled"))
+        if not V["analises"].get(): chk_rede.config(state="disabled")
         lf = tk.LabelFrame(a1, text=" Gerenciador de consultas salvas ", bg=COR_FUNDO, fg=COR_CABECALHO,
                            font=("Arial", 10, "bold"), padx=10, pady=6)
         lf.pack(fill="x", pady=(10, 0))
-        chk(lf, "renomear", "Permitir renomear consultas", cfg["consultas"]["renomear"], "")
-        chk(lf, "excluir", "Permitir excluir consultas", cfg["consultas"]["excluir"], "")
+        ca, cb2 = _colunas(lf)
+        chk(ca, "renomear", "Permitir editar consultas", cfg["consultas"]["renomear"],
+            "Editar: nome, identificador e privacidade (publicar ou tornar privado)")
+        chk(ca, "excluir", "Permitir excluir consultas", cfg["consultas"]["excluir"], "")
+        chk(cb2, "privado", "Permitir salvar como privado (Particular)", cfg["consultas"].get("privado", True),
+            "Itens privados recebem o identificador Particular e só aparecem para quem os criou,\n"
+            "que pode publicá-los, despublicá-los ou compartilhar uma cópia com outro usuário.\n"
+            "Vale também para as análises salvas das Análises cruzadas.")
+        f_rec = tk.Frame(cb2, bg=COR_FUNDO); f_rec.pack(anchor="w", pady=1)
+        tk.Label(f_rec, text="Últimas pesquisas guardadas por usuário:", bg=COR_FUNDO, font=("Arial", 10)).pack(side="left")
+        var_rec = tk.StringVar(value=str(cfg["consultas"].get("recentes", 100)))
+        sp_rec = tk.Spinbox(f_rec, from_=1, to=1000, textvariable=var_rec, width=5, font=("Arial", 10), justify="center")
+        sp_rec.pack(side="left", padx=(6, 0))
+        _adicionar_tooltip(sp_rec, "De 1 a 1000 (padrão 100)")
         lf = tk.LabelFrame(a1, text=" Arquivos exportados (XLSX e CSV) ", bg=COR_FUNDO, fg=COR_CABECALHO,
                            font=("Arial", 10, "bold"), padx=10, pady=6)
         lf.pack(fill="x", pady=(10, 0))
@@ -19665,6 +24420,181 @@ class TabWonApp:
         _adicionar_tooltip(bu, "Apaga as preferências dos usuários selecionados")
         _listar_usuarios()
 
+        a3b = aba(" Itens dos usuários ")
+        tk.Label(a3b, text="Consultas salvas e análises salvas (Análises cruzadas) de todos os usuários, inclusive os privados "
+                           "(Particular). Aqui é possível publicar, tornar privado, renomear ou excluir qualquer item. As ações valem na "
+                           "hora, sem depender de \"Salvar no INI\".",
+                 bg=COR_FUNDO, fg="#555555", font=("Arial", 9), wraplength=740, justify="left").pack(anchor="w")
+        f_fil = tk.Frame(a3b, bg=COR_FUNDO); f_fil.pack(fill="x", pady=(6, 4))
+        tk.Label(f_fil, text="Usuário:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
+        cb_us = ttk.Combobox(f_fil, state="readonly", width=34); cb_us.pack(side="left", padx=(6, 12))
+        tk.Label(f_fil, text="Mostrar:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
+        cb_sit = ttk.Combobox(f_fil, state="readonly", width=16, values=["Todos", "Só privados", "Só públicos"])
+        cb_sit.set("Todos"); cb_sit.pack(side="left", padx=(6, 0))
+        fi = tk.Frame(a3b, bg=COR_FUNDO); fi.pack(fill="both", expand=True)
+        tvi = ttk.Treeview(fi, columns=("tipo", "nome", "sit", "dono", "criador"), show="headings", height=12,
+                           selectmode="extended")
+        for c, tt, w in (("tipo", "Tipo", 125), ("nome", "Nome", 245), ("sit", "Situação", 90), ("dono", "Dono", 130),
+                         ("criador", "Criado por", 130)):
+            tvi.heading(c, text=tt); tvi.column(c, width=w, anchor="w", stretch=c == "nome")
+        sbi = tk.Scrollbar(fi, command=tvi.yview); tvi.configure(yscrollcommand=sbi.set)
+        sbi.pack(side="right", fill="y"); tvi.pack(side="left", fill="both", expand=True)
+        tvi.tag_configure("priv", foreground="#6A1B9A")
+        lbl_i = tk.Label(a3b, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9), anchor="w")
+        lbl_i.pack(fill="x")
+        adm = {"itens": {}}
+
+        def _todos_itens():
+            itens = []
+            for b in _ler_blocos_consultas():
+                m_ = _meta_consulta(b)
+                if not m_["nome"]: continue
+                itens.append({"tipo": "consulta", "nome": m_["nome"], "dono": m_["privado"], "criador": m_["criador"],
+                              "chave": b.strip()})
+            for a_ in _ler_analises():
+                itens.append({"tipo": "analise", "nome": a_.get("nome", ""), "dono": a_.get("privado", ""),
+                              "criador": a_.get("criador", ""), "chave": a_.get("id")})
+            return itens
+
+        def _listar_itens(*_):
+            nomes = dict(_usuarios_conhecidos(incluir_eu=True))
+            itens = _todos_itens()
+            us_set = sorted({u for it in itens for u in (it["dono"], it["criador"]) if u} | set(nomes), key=str.lower)
+            rot_us = {"Todos os usuários": None}
+            for u in us_set: rot_us[_rotulo_usuario(u, nomes.get(u, ""))] = u
+            atual = cb_us.get()
+            cb_us["values"] = list(rot_us)
+            if atual not in rot_us: cb_us.set("Todos os usuários"); atual = "Todos os usuários"
+            alvo = rot_us[atual]; sit = cb_sit.get()
+            tvi.delete(*tvi.get_children()); adm["itens"] = {}
+            n = 0
+            for k_, it in enumerate(sorted(itens, key=lambda x: (x["tipo"], _normalizar_texto(x["nome"])))):
+                if alvo and not (_mesmo_usuario(it["dono"], alvo) or _mesmo_usuario(it["criador"], alvo)): continue
+                if sit == "Só privados" and not it["dono"]: continue
+                if sit == "Só públicos" and it["dono"]: continue
+                iid = f"i{k_}"; adm["itens"][iid] = it
+                tvi.insert("", "end", iid=iid, values=("Consulta salva" if it["tipo"] == "consulta" else "Análise cruzada",
+                                                       it["nome"], "🔒 Privado" if it["dono"] else "🌐 Público",
+                                                       _rotulo_usuario(it["dono"], nomes.get(it["dono"], "")) if it["dono"] else "—",
+                                                       _rotulo_usuario(it["criador"], nomes.get(it["criador"], "")) if it["criador"] else "—"),
+                           tags=("priv",) if it["dono"] else ())
+                n += 1
+            lbl_i.config(text=f"{n} item(ns) listado(s) de {len(itens)}.")
+        cb_us.bind("<<ComboboxSelected>>", _listar_itens); cb_sit.bind("<<ComboboxSelected>>", _listar_itens)
+
+        def _sel_itens():
+            return [adm["itens"][i] for i in tvi.selection() if i in adm["itens"]]
+
+        def _aplicar_itens(itens, f_cons, f_anal):
+            chaves_c = {it["chave"]: it for it in itens if it["tipo"] == "consulta"}
+            chaves_a = {it["chave"]: it for it in itens if it["tipo"] == "analise"}
+            if chaves_c:
+                with _TravaConsultas(LOG_FILE):
+                    blocos = _ler_blocos_consultas(); novos = []
+                    for b in blocos:
+                        it = chaves_c.get(b.strip())
+                        if it is None: novos.append(b); continue
+                        r_ = f_cons(b, it)
+                        if r_: novos.append(r_)
+                    _backup_consultas(forcar=True)
+                    tmp = LOG_FILE + ".tmp_tabwon"
+                    with open(tmp, "w", encoding="utf-8") as f_:
+                        for b in novos: f_.write(b.strip() + "\n------\n")
+                    os.replace(tmp, LOG_FILE)
+            if chaves_a:
+                def _mudar(lista):
+                    saida = []
+                    for a_ in lista:
+                        it = chaves_a.get(a_.get("id"))
+                        if it is None: saida.append(a_); continue
+                        r_ = f_anal(dict(a_), it)
+                        if r_: saida.append(r_)
+                    return saida
+                _alterar_analises(_mudar)
+            try: self.carregar_logs_salvos()
+            except Exception: pass
+            _listar_itens()
+
+        def _nomes_publicos(tipo):
+            return [it["nome"] for it in _todos_itens() if it["tipo"] == tipo and not it["dono"]]
+
+        def _publicar_adm():
+            itens = [it for it in _sel_itens() if it["dono"]]
+            if not itens:
+                messagebox.showinfo("Publicar", "Selecione itens privados.", parent=top); return
+            idents = [i_ for i_ in _ORG["identificadores"] if _normalizar_texto(i_) != _normalizar_texto(IDENT_PARTICULAR)]
+            ident = _escolher_identificador(top, "Publicar", f"Publicar {len(itens)} item(ns) com o identificador:", idents)
+            if ident is None: return
+            ocupados = {"consulta": _nomes_publicos("consulta"), "analise": _nomes_publicos("analise")}
+            novos_nomes = {}
+            for it in itens:
+                nm = _nome_livre(_montar_nome_consulta(ident, _separar_nome_consulta(it["nome"])[1]), ocupados[it["tipo"]])
+                ocupados[it["tipo"]].append(nm); novos_nomes[id(it)] = nm
+            _aplicar_itens(itens,
+                           lambda b, it: _remontar_consulta(b, nome=novos_nomes[id(it)], privado=False,
+                                                            criador=it["criador"] or it["dono"]),
+                           lambda a_, it: {**a_, "nome": novos_nomes[id(it)], "privado": "",
+                                           "criador": it["criador"] or it["dono"]})
+
+        def _tornar_privado_adm():
+            itens = [it for it in _sel_itens() if not it["dono"]]
+            if not itens:
+                messagebox.showinfo("Tornar privado", "Selecione itens públicos.", parent=top); return
+            usuarios = _usuarios_conhecidos(incluir_eu=True)
+            sem_criador = [it for it in itens if not it["criador"]]
+            dono = None
+            if sem_criador or len({it["criador"].lower() for it in itens}) > 1:
+                esc = _escolher_usuarios(top, "Tornar privado", "Para qual usuário os itens ficam privados?\n"
+                                                                 "(itens com criador registrado ficam com o próprio criador)",
+                                         usuarios, multiplos=False)
+                if not esc: return
+                dono = esc[0]
+            elif not messagebox.askyesno("Tornar privado", f"Tornar {len(itens)} item(ns) privado(s)? Só quem criou "
+                                                           "vai vê-los.", parent=top):
+                return
+            _aplicar_itens(itens,
+                           lambda b, it: _remontar_consulta(b, nome=_nome_privado(it["nome"]), privado=True,
+                                                            dono=it["criador"] or dono, criador=it["criador"] or dono),
+                           lambda a_, it: {**a_, "nome": _nome_privado(it["nome"]), "privado": it["criador"] or dono,
+                                           "criador": it["criador"] or dono})
+
+        def _renomear_adm():
+            itens = _sel_itens()
+            if len(itens) != 1:
+                messagebox.showinfo("Renomear", "Selecione um item.", parent=top); return
+            it = itens[0]
+            ident, base = _separar_nome_consulta(it["nome"])
+            rot = (f"Novo nome (até {LIMITE_NOME_CONSULTA} caracteres) — identificador: {ident}:" if ident
+                   else f"Novo nome (até {LIMITE_NOME_CONSULTA} caracteres):")
+            novo = _pedir_nome(top, "Renomear", rot, base)
+            if not novo: return
+            nm = _montar_nome_consulta(ident, novo)
+            if not nm or nm == it["nome"]: return
+            conflito = [x for x in _todos_itens() if x["tipo"] == it["tipo"] and x["chave"] != it["chave"]
+                        and _normalizar_texto(x["nome"]) == _normalizar_texto(nm)
+                        and (not x["dono"] or not it["dono"] or _mesmo_usuario(x["dono"], it["dono"]))]
+            if conflito:
+                messagebox.showwarning("Renomear", f"Já existe '{nm}'.", parent=top); return
+            _aplicar_itens([it], lambda b, it_: _remontar_consulta(b, nome=nm), lambda a_, it_: {**a_, "nome": nm})
+
+        def _excluir_adm():
+            itens = _sel_itens()
+            if not itens: return
+            lista = "\n".join(f"• {it['nome']}" for it in itens[:15]) + ("\n…" if len(itens) > 15 else "")
+            if not messagebox.askyesno("Excluir itens", f"Excluir para sempre {len(itens)} item(ns)?\n\n{lista}",
+                                       icon="warning", parent=top):
+                return
+            _aplicar_itens(itens, lambda b, it: None, lambda a_, it: None)
+        fbi = tk.Frame(a3b, bg=COR_FUNDO); fbi.pack(fill="x", pady=(6, 0))
+        for tt, cmd, cor, dica in (("🌐 Publicar…", _publicar_adm, "#2E7D32", "Publica os itens privados selecionados com um identificador"),
+                                   ("🔒 Tornar privado…", _tornar_privado_adm, "#6A1B9A", "Deixa os itens públicos selecionados visíveis só para quem os criou"),
+                                   ("✎ Renomear…", _renomear_adm, "#FF9800", "Renomeia o item selecionado (mantém o identificador)"),
+                                   ("🗑 Excluir", _excluir_adm, "#C62828", "Exclui para sempre os itens selecionados")):
+            b_ = tk.Button(fbi, text=tt, command=cmd, bg=cor, fg="white", font=("Arial", 9, "bold"))
+            b_.pack(side="left", padx=(0, 6)); _adicionar_tooltip(b_, dica)
+        tk.Button(fbi, text="⟳ Atualizar", command=_listar_itens, font=("Arial", 9)).pack(side="right")
+        _listar_itens()
+
         a4 = aba(" Idioma ")
         api_idi = self._montar_aba_idioma(a4, cfg)
 
@@ -19680,11 +24610,23 @@ class TabWonApp:
             padrao = cb_padrao.get() or pals[0]
             if padrao.lower() not in {p.lower() for p in pals}: padrao = pals[0]
             b = lambda k: "1" if V[k].get() else "0"
+            try:
+                n_rec = int(float(var_rec.get().strip()))
+                if not 1 <= n_rec <= 1000: raise ValueError
+            except Exception:
+                messagebox.showwarning("Configurações avançadas", "Últimas pesquisas: informe um número de 1 a 1000.",
+                                       parent=top)
+                nb.select(a1); sp_rec.focus_set(); return
             valores = [("menu", "editores", b("editores"), "1|0 exibe ou oculta no menu os itens de criação/edição de DEF e CNV"),
                        ("menu", "consultorSQL", b("consultorsql"), "1|0 exibe ou oculta no menu o consultor SQL"),
                        ("menu", "conversor", b("conversor"), "1|0 exibe ou oculta no menu o conversor DBF ⟺ DBC"),
-                       ("consultas", "renomear", b("renomear"), "1|0 exibe ou oculta no gerenciador a opção renomear"),
+                       ("menu", "estruturadbf", b("estruturadbf"), "1|0 exibe ou oculta no menu o item Ver estrutura DBF"),
+                       ("menu", "analises", b("analises"), "1|0 exibe ou oculta no menu as Análises cruzadas"),
+                       ("analises", "pastasrede", b("analisesrede"), "1|0 permite usar pastas da rede nas Análises cruzadas (padrão 0 = só pastas deste computador)"),
+                       ("consultas", "renomear", b("renomear"), "1|0 exibe ou oculta no gerenciador a opção editar (nome, identificador e privacidade)"),
                        ("consultas", "excluir", b("excluir"), "1|0 exibe ou oculta no gerenciador a opção excluir"),
+                       ("consultas", "privado", b("privado"), "1|0 permite salvar como privado (identificador Particular, visível só para quem criou)"),
+                       ("consultas", "recentes", str(n_rec), "quantas últimas pesquisas guardar por usuário (1 a 1000)"),
                        ("exportacao", "pastatabwon", b("exportpasta"),
                         "1|0 permite salvar XLSX e CSV na pasta do TabWon e na pasta do TabWin (e subpastas); 0 = não permite"),
                        ("selecoes", "multipla", b("multipla"),
@@ -19734,7 +24676,7 @@ class TabWonApp:
                 messagebox.showerror("Configurações avançadas", f"Não foi possível gravar o TabWon_configs.ini:\n{ex}",
                                      parent=top); return
             self._cfg = _ler_config_ini()
-            _ORG["identificadores"] = list(self._cfg.get("organizacao", {}).get("identificadores", []))
+            _aplicar_cfg_org(self._cfg)
             top.destroy()
             if tw_mudou: self._trocar_pasta_tabwin(tw_valor)
             if _modelo_icones_efetivo(self._cfg, self._prefs) != _ICONES["modelo"]:
@@ -19751,7 +24693,9 @@ class TabWonApp:
         centralizar(top, self.root); top.grab_set()
         top._api = {"V": V, "salvar": _salvar, "ids": txt_ids, "marcadas": marcadas, "ordem": ordem,
                     "cb_padrao": cb_padrao, "tvu": tvu, "excluir_usuarios": _excluir_usuarios, "listar": _listar_usuarios,
-                    "idioma": api_idi, "pasta_tabwin": var_tw}
+                    "idioma": api_idi, "pasta_tabwin": var_tw, "recentes": var_rec, "tv_itens": tvi,
+                    "listar_itens": _listar_itens, "publicar_itens": _publicar_adm, "privar_itens": _tornar_privado_adm,
+                    "renomear_item": _renomear_adm, "excluir_itens": _excluir_adm, "us_itens": cb_us}
         return top
 
     def _ato_estatistica(self, est, colunas, params, destinos, fmt):
@@ -20708,8 +25652,9 @@ class TabWonApp:
                                               f"\n[Ajustes]\n{ato_qtd}\n", 1)
                         else:
                             txt += f"\n\n[Ajustes]\n{ato_qtd}"
-                _anexar_consultas(f"identificacao: {nome}\n{txt}\n------\n")
-                messagebox.showinfo("Sucesso", "Consulta salva.", parent=top)
+                _anexar_consultas(_cabecalho_consulta(nome, campos_nome.privado()) + f"{txt}\n------\n")
+                messagebox.showinfo("Sucesso", "Consulta salva." + ("\nEla é privada: só você a vê." if campos_nome.privado() else ""),
+                                    parent=top)
                 self.carregar_logs_salvos(); top.destroy()
             except Exception as ex: messagebox.showerror("Erro", f"Erro: {ex}", parent=top)
         entry.bind("<Return>", confirmar)
@@ -21188,9 +26133,11 @@ class TabWonApp:
 
     def _filtrar_registros(self, df, ctx):
         cache_series = {}; cache_codes = {k: set(v) for k, v in ctx["filtros"].items()}
+        continuacoes = ctx.get("continuacoes") or {}
+        df = _montar_continuacoes(df, continuacoes)
         for nome_sel, conj in ctx["filtros"].items():
             if df.empty: break
-            item = next((s for s in ctx["selecoes"] if s["nome"] == nome_sel), None)
+            item = _item_efetivo(next((s for s in ctx["selecoes"] if s["nome"] == nome_sel), None), continuacoes)
             if not item or item["coluna"] not in df.columns or not conj: continue
             serie, conjunto = self._serie_e_conjunto_filtro(df, item, nome_sel, cache_series, cache_codes)
             if not conjunto: continue
@@ -21199,8 +26146,10 @@ class TabWonApp:
         if ctx.get("modo_nc", 0) == 0 and not df.empty:
             mascara = None
             for info in (ctx.get("linha"), ctx.get("coluna")):
-                if not info or info.get("coluna") not in df.columns: continue
-                conv = _converter_serie(df[info["coluna"]], info)
+                if not info: continue
+                efetivo = _item_efetivo(info, continuacoes)
+                if efetivo.get("coluna") not in df.columns: continue
+                conv = _converter_serie(df[efetivo["coluna"]], info)
                 _, _, inv = _tratar_nao_classificados(conv, info, 0)
                 if inv is not None:
                     mascara = inv if mascara is None else (mascara | inv)
@@ -21212,6 +26161,9 @@ class TabWonApp:
         extras = [s["coluna"] for s in ctx["selecoes"] if s["nome"] in ctx["filtros"] and s.get("coluna")]
         for info in (ctx.get("linha"), ctx.get("coluna")):
             if info and info.get("coluna"): extras.append(info["coluna"])
+        ctx["continuacoes"] = _mapa_continuacoes(
+            [ctx.get("linha"), ctx.get("coluna")] + [s for s in ctx["selecoes"] if s["nome"] in ctx["filtros"]], ctx["dbcs"])
+        extras += _colunas_continuacoes(ctx["continuacoes"])
         colunas = list(dict.fromkeys(list(campos) + extras))
         try: _converter_para_cache(ctx["dbcs"], cancelado, None)
         except Exception as ex:
@@ -21267,7 +26219,7 @@ class TabWonApp:
                         try: v = v.item()
                         except Exception: pass
                     if isinstance(v, bytes): v = v.decode("latin-1", "replace")
-                    if isinstance(v, str): v = v.rstrip()
+                    if isinstance(v, str): v = _texto_planilha(v.rstrip())
                     valores.append(v)
                 estado["ws"].append(valores)
                 estado["linhas"] += 1; estado["total"] += 1
@@ -21289,78 +26241,92 @@ class TabWonApp:
         s = re.sub(r'[\\/*?:\[\]]', '', str(nome)).strip()[:31]
         return s or "Tabulação"
 
-    def _exportar_com_log(self, caminho, formato):
+    def _celulas_resultado(self):
+        df = self.df_resultado.reset_index(); cols = list(df.columns)
+        cab = [self.nome_primeira_coluna if i == 0 and self.nome_primeira_coluna else str(c) for i, c in enumerate(cols)]
+        linhas = []
+        for _idx, row in df.iterrows():
+            is_total = str(row.iloc[0]) == "TOTAL"; vals = []
+            for i, c in enumerate(cols):
+                v = row.iloc[i]
+                if i == 0: txt = "" if pd.isna(v) else str(v)
+                else: txt = self._valor_para_exibir(v, self.formatos_colunas.get(c), is_total)
+                vals.append(str(txt).replace("\r", " ").replace("\n", " "))
+            linhas.append(vals)
+        return [str(x).replace("\r", " ").replace("\n", " ") for x in cab], linhas
+
+    def _exportar_com_log(self, caminho, formato, com_log=True):
         if formato == "xlsx":
-            df = self.df_resultado.reset_index(); cols = list(df.columns)
-            col_total = (getattr(self, "_coluna_total", None) if getattr(self, "mostrar_coluna_total", False)
-                         and not getattr(self, "transposto", False) else None)
             wb = Workbook(); ws = wb.active
             ws.title = self._sanitizar_nome_planilha(self.titulo_tabulacao)
-            start_row = 1
-            if self.titulo_tabulacao:
-                ws.cell(row=1, column=1, value=self.titulo_tabulacao).font = \
-                    Font(bold=True, size=14, color="1F4E78")
-                start_row = 3
-            for ci, cn in enumerate(cols, start=1):
-                label = self.nome_primeira_coluna if ci == 1 and self.nome_primeira_coluna else str(cn)
-                c = ws.cell(row=start_row, column=ci, value=label)
-                c.fill = PatternFill("solid", fgColor="1F4E78")
-                c.font = Font(color="FFFFFF", bold=True, size=11)
-                c.alignment = Alignment(horizontal="center", vertical="center")
-            for ri, row in df.iterrows():
-                tot = (str(row.iloc[0]) == "TOTAL")
-                for ci, v in enumerate(row.values, start=1):
-                    fmt = None
-                    if ci > 1:
-                        col_name = df.columns[ci - 1]
-                        fmt = self.formatos_colunas.get(col_name)
-                    if tot and fmt and fmt.get("tipo") == "data": v = ""
-                    if pd.isna(v): v = ""
-                    elif isinstance(v, (int, float)) and ci > 1:
-                        if isinstance(v, float) and v == int(v): v = int(v)
-                    c = ws.cell(row=start_row + ri + 1, column=ci, value=v)
-                    c.alignment = Alignment(horizontal="left" if ci == 1 else "right",
-                                              vertical="center")
-                    if fmt:
-                        nf = _openpyxl_format(fmt)
-                        if nf: c.number_format = nf
-                    else:
-                        if isinstance(v, float): c.number_format = '#,##0.00'
-                        elif isinstance(v, int): c.number_format = '#,##0'
-                    if tot or (col_total is not None and ci > 1 and df.columns[ci - 1] == col_total):
-                        c.fill = PatternFill("solid", fgColor="FFF2CC"); c.font = Font(bold=True)
-            for ci in range(1, len(cols) + 1):
-                ml = 10
-                for ri in range(start_row, start_row + len(df) + 2):
-                    v = ws.cell(row=ri, column=ci).value
-                    if v is not None: ml = max(ml, len(str(v)))
-                ws.column_dimensions[get_column_letter(ci)].width = min(ml + 3, 50)
-            l0 = start_row + len(df) + 3
-            for i, l in enumerate(self._texto_log_sem_graficos().split("\n")):
-                ws.cell(row=l0 + i, column=1, value=l)
-            ws.freeze_panes = f"A{start_row + 1}"
+            self._preencher_planilha_resultado(ws)
             wb.save(caminho)
-        else:
-            df = self.df_resultado.reset_index(); cols = list(df.columns)
-            linhas_csv = []
-            header = [self.nome_primeira_coluna if i == 0 and self.nome_primeira_coluna
-                       else str(c) for i, c in enumerate(cols)]
-            linhas_csv.append(";".join(header))
-            for idx, row in df.iterrows():
-                is_total = str(row.iloc[0]) == "TOTAL"; vals = []
-                for i, c in enumerate(cols):
-                    v = row.iloc[i]
-                    if i == 0: txt = "" if pd.isna(v) else str(v)
-                    else:
-                        fmt = self.formatos_colunas.get(c)
-                        txt = self._valor_para_exibir(v, fmt, is_total)
-                    txt = str(txt).replace("\n", " ").replace(";", ",")
-                    vals.append(txt)
-                linhas_csv.append(";".join(vals))
-            with open(caminho, "w", encoding="utf-8-sig", newline="") as f:
-                for l in linhas_csv: f.write(l + "\n")
+            return
+        cab, linhas = self._celulas_resultado()
+        if formato == "txt":
+            larg = [max([len(cab[i])] + [len(l[i]) for l in linhas]) for i in range(len(cab))]
+
+            def _lin(vals):
+                return "  ".join(v.ljust(larg[i]) if i == 0 else v.rjust(larg[i]) for i, v in enumerate(vals)).rstrip()
+            saida = [_lin(cab), "  ".join("-" * w for w in larg)] + [_lin(l) for l in linhas]
+            if com_log: saida += ["", ""] + self._texto_log_sem_graficos().split("\n")
+            with open(caminho, "w", encoding="utf-8-sig", newline="\r\n") as f:
+                for l in saida: f.write(l + "\n")
+            return
+        with open(caminho, "w", encoding="utf-8-sig", newline="") as f:
+            f.write(";".join(c.replace(";", ",") for c in cab) + "\n")
+            for l in linhas: f.write(";".join(v.replace(";", ",") for v in l) + "\n")
+            if com_log:
                 f.write("\n")
                 for l in self._texto_log_sem_graficos().split("\n"): f.write(l + "\n")
+
+    def _preencher_planilha_resultado(self, ws):
+        df = self.df_resultado.reset_index(); cols = list(df.columns)
+        col_total = (getattr(self, "_coluna_total", None) if getattr(self, "mostrar_coluna_total", False)
+                     and not getattr(self, "transposto", False) else None)
+        start_row = 1
+        if self.titulo_tabulacao:
+            ws.cell(row=1, column=1, value=self.titulo_tabulacao).font = \
+                Font(bold=True, size=14, color="1F4E78")
+            start_row = 3
+        for ci, cn in enumerate(cols, start=1):
+            label = self.nome_primeira_coluna if ci == 1 and self.nome_primeira_coluna else str(cn)
+            c = ws.cell(row=start_row, column=ci, value=_texto_planilha(label))
+            c.fill = PatternFill("solid", fgColor="1F4E78")
+            c.font = Font(color="FFFFFF", bold=True, size=11)
+            c.alignment = Alignment(horizontal="center", vertical="center")
+        for ri, row in df.iterrows():
+            tot = (str(row.iloc[0]) == "TOTAL")
+            for ci, v in enumerate(row.values, start=1):
+                fmt = None
+                if ci > 1:
+                    col_name = df.columns[ci - 1]
+                    fmt = self.formatos_colunas.get(col_name)
+                if tot and fmt and fmt.get("tipo") == "data": v = ""
+                if pd.isna(v): v = ""
+                elif isinstance(v, (int, float)) and ci > 1:
+                    if isinstance(v, float) and v == int(v): v = int(v)
+                c = ws.cell(row=start_row + ri + 1, column=ci, value=_texto_planilha(v))
+                c.alignment = Alignment(horizontal="left" if ci == 1 else "right",
+                                          vertical="center")
+                if fmt:
+                    nf = _openpyxl_format(fmt)
+                    if nf: c.number_format = nf
+                else:
+                    if isinstance(v, float): c.number_format = '#,##0.00'
+                    elif isinstance(v, int): c.number_format = '#,##0'
+                if tot or (col_total is not None and ci > 1 and df.columns[ci - 1] == col_total):
+                    c.fill = PatternFill("solid", fgColor="FFF2CC"); c.font = Font(bold=True)
+        for ci in range(1, len(cols) + 1):
+            ml = 10
+            for ri in range(start_row, start_row + len(df) + 2):
+                v = ws.cell(row=ri, column=ci).value
+                if v is not None: ml = max(ml, len(str(v)))
+            ws.column_dimensions[get_column_letter(ci)].width = min(ml + 3, 50)
+        l0 = start_row + len(df) + 3
+        for i, l in enumerate(self._texto_log_sem_graficos().split("\n")):
+            ws.cell(row=l0 + i, column=1, value=_texto_planilha(l))
+        ws.freeze_panes = f"A{start_row + 1}"
 
     def _mostrar_sucesso_export(self, caminho, abrir_arquivo, abrir_pasta, parent=None):
         self._registrar_baixado(caminho)
@@ -21484,6 +26450,10 @@ class TabWonApp:
             return False
 
     def nova_consulta(self):
+        j_busca = getattr(self, "_janela_busca", None)
+        try:
+            if j_busca is not None and j_busca.winfo_exists(): j_busca._api["fechar"]()
+        except Exception: pass
         atos_combinados = _unir_atos(self._atos_log_origem, self.ajustes_log)
         if atos_combinados:
             self._atos_log_origem = atos_combinados

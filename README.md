@@ -5,7 +5,7 @@
 <h3 align="center">Tabulador Livre de dados do SUS</h3>
 
 <p align="center">
-  Versão 1.00.4 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
+  Versão 1.00.5 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
 </p>
 
 ---
@@ -58,7 +58,7 @@ existiria.
 
 ### Fase de testes e versão oficial
 
-O TabWon está na **versão 1.00.4, em fase de testes**. Antes da versão oficial, o programa passa
+O TabWon está na **versão 1.00.5, em fase de testes**. Antes da versão oficial, o programa passa
 por **três etapas de testes**, cada uma com um número mínimo de pessoas:
 
 |Etapa|Testadores (mínimo)|Objetivo|
@@ -113,12 +113,22 @@ todos os usuários.
 * **Filtros ágeis:** no filtro das seleções, digite ou cole vários códigos ou nomes separados por
 `;` (ou uma coluna copiada do Excel) para marcar todos de uma vez.
 * **Copiar só o que precisa:** selecione um trecho da tabela de resultados, como no Excel, e copie
-com Ctrl+C em texto tabulado, pronto para colar numa planilha.
+com Ctrl+C em texto tabulado, pronto para colar numa planilha (Ctrl+Shift+C copia junto os
+títulos das colunas).
 * **Superlog:** grava a consulta com **todos os ajustes** feitos no resultado (colunas, operações,
 formatos, gráficos) e refaz tudo com um clique.
-* **Últimas pesquisas:** guarda sozinho as 10 últimas tabulações e as reabre direto no resultado.
+* **Últimas pesquisas:** guarda sozinho as 100 últimas tabulações (quantidade ajustável) e as
+reabre direto no resultado.
 * **Consultas salvas** com identificador por equipe, cópia de segurança automática e
-**execução em lote** (um XLSX por consulta).
+**consultas em lote** passo a passo: marque as consultas, escolha os DBC das que não têm, junte os DBC ou
+trate cada DBC como uma consulta e grave em XLSX com log (um arquivo ou uma planilha por consulta), CSV sem
+log ou TXT alinhado com log, com os nomes `01_nome`, `02_nome`…. Podem ser **privadas** (identificador Particular,
+visíveis só para quem criou), publicadas depois ou compartilhadas como cópia com outro usuário.
+* **Análises cruzadas:** ligue campos de vários DBF arrastando um até o outro, como no Access,
+monte as condições numa lista legível, edite o SQL e aplique-o de volta no diagrama, desfaça e refaça,
+veja o resultado e salve em TXT, XLSX ou CSV, numa tela própria; as análises podem ser salvas e reabertas.
+* **Ver estrutura DBF:** campos, tipos e tamanhos de um DBF ou DBC, com o CREATE TABLE em SQL
+para vários bancos de dados.
 * **Operações e funções:** soma, subtração, multiplicação, divisão, porcentagem, datas,
 acumulados, ranking, variação, indicadores, funções de texto e outras.
 * **Estatística:** médias, mediana, quartis, desvio, intervalos de confiança, correlação,
@@ -128,12 +138,15 @@ boxplot, velocímetro, treemap e outros.
 * **Consultor SQL** sobre os DBCs, passo a passo ou escrevendo o SQL.
 * **Editores de DEF e CNV** com análise e correção guiada (o editor de CNV também abre e salva as
 tabelas DBF e conserta CNVs com linhas quebradas); **conversor DBF ⟺ DBC** com teste de
-integridade, que já deixa o cache Parquet pronto ao gerar o DBC.
+integridade (CRC e tamanho do DBC, e se o Parquet existe e corresponde, com a opção de corrigir o
+Parquet), que já deixa o cache Parquet pronto ao gerar o DBC, gera o Parquet de todos ou só dos DBC
+selecionados e mostra em verde os que já têm.
 * **Exportação** para XLSX, CSV e área de transferência (formatado, texto ou imagem). Por padrão,
 os arquivos são salvos fora da pasta do TabWon (a sugestão é a pasta Downloads), para manter a
 organização.
 * **Interface** em português, inglês e espanhol; modos claro, escuro e automático; 10 paletas e
 20 modelos de ícones; personalização por usuário.
+* **Menu ⚙** em grupos, com tecla de atalho Ctrl+Shift em todos os itens (Ctrl+Shift+M abre o menu).
 * **Pasta do TabWin compartilhada:** DEFs, consultas salvas, últimas pesquisas e preferências
 de cada usuário ficam na pasta do TabWin, que pode ser da rede. Com o TabWon instalado em cada
 computador ou rodando direto da rede, todos usam as mesmas consultas.
@@ -192,6 +205,7 @@ TabWon/
 ├─ TabWon_configs/        configurações, idiomas, ajuda, paletas, ícones e logotipos
 ├─ TabWon_dependencias/   bibliotecas usadas pelo executável (gerada na compilação)
 ├─ TabWonDBC/             código-fonte do conversor TabWonDBC (C#/.NET 8)
+├─ TabWon_parquet/        cache Parquet dos DBCs (criado durante o uso, fora do repositório)
 ├─ loader/                código-fonte do TabWon.exe, a tela de carregamento (C#)
 ├─ Imagens/               arquivos-fonte das imagens (GIMP) e modelos de ícones
 ├─ Prints/                telas do programa usadas neste README
@@ -202,9 +216,10 @@ TabWon/
 
 |Diretório|O que contém|
 |-|-|
-|**`TabWon_configs/`**|Tudo o que o TabWon lê enquanto roda e que pode ser editado sem mexer no código: configuração geral (`TabWon_configs.ini`), arquivos de idioma (`.lng`), textos de ajuda e de "Sobre", paletas de cores (`.cor`), modelos de ícones (`icones/`), logotipos e ícone do programa. Também é onde fica o **`TabWonDBC.exe`** compilado. Durante o uso, o TabWon cria aqui as consultas salvas, as preferências de cada usuário (`.usuarios/`), o cache dos DBCs (`.cache_dbc/`) e as cópias de segurança (`.backups_consultas/`).|
+|**`TabWon_configs/`**|Tudo o que o TabWon lê enquanto roda e que pode ser editado sem mexer no código: configuração geral (`TabWon_configs.ini`), arquivos de idioma (`.lng`), textos de ajuda e de "Sobre", paletas de cores (`.cor`), modelos de ícones (`icones/`), logotipos e ícone do programa. Também é onde fica o **`TabWonDBC.exe`** compilado. Durante o uso, o TabWon cria aqui as consultas salvas, as análises salvas das Análises cruzadas (`TabWon_analises.json`), as preferências de cada usuário (`.usuarios/`) e as cópias de segurança (`.backups_consultas/`).|
 |**`TabWon_dependencias/`**|Bibliotecas (Python, pandas, matplotlib, DuckDB, pyarrow etc.) que o `TabWon.exe` usa. É **gerada automaticamente** pelo `compilar.bat`, **não vem no repositório** e não deve ser editada. Pode ser apagada e recriada a qualquer momento.|
 |**`TabWonDBC/`**|Código-fonte em C# do **TabWonDBC**, o conversor de DBC para Parquet e de DBF ⟺ DBC usado pelo TabWon. Tem README, licença e aviso de autoria próprios.|
+|**`TabWon_parquet/`**|Cache Parquet dos DBCs, criado pelo TabWon ao lado do executável (pasta visível), com o índice `TabWon_Parquet.ini` (nome e data/hora de cada DBC, data/hora da conversão e o Parquet correspondente). Pode ser apagado: é recriado na próxima tabulação. Não vem no repositório.|
 |**`loader/`**|Código-fonte em C# do **loader**, o `TabWon.exe` da versão compilada: mostra a tela de carregamento com o logotipo enquanto o programa principal (`TabWon_tabulador.exe`) é preparado e se fecha quando a janela fica pronta. Tem README próprio.|
 |**`Imagens/`**|Arquivos-fonte editáveis (`.xcf`, do GIMP) do logotipo, do ícone, das imagens da tela "Sobre", e os modelos para criar novos conjuntos de ícones, com o mapa de cada ícone.|
 |**`Prints/`**|Capturas das principais telas, nos modos claro e escuro, usadas neste README.|
@@ -220,7 +235,7 @@ TabWon/
 |[`CHANGELOG.md`](CHANGELOG.md)|O que mudou em cada versão (o mesmo texto de *⚙ → Novidades da versão*).|
 |[`dicionario_funcoes.md`](dicionario_funcoes.md)|Todas as funções do `TabWon.py`, com linha e descrição. Ponto de partida para quem vai mexer no código.|
 |[`TabWon_configs/TabWon_ajuda.txt`](TabWon_configs/TabWon_ajuda.txt)|Guia completo de uso (também em inglês e espanhol: `_ENUS` e `_ESES`). É o mesmo texto da Ajuda dentro do programa.|
-|[`TabWon_configs/TabWon_configs.ini`](TabWon_configs/TabWon_configs.ini)|Configurações que valem para todos os usuários: itens do menu, identificadores das consultas, pasta do TabWin, onde salvar as exportações, marcação de vários itens no filtro das seleções (e o separador), paletas, idiomas e ícones padrão. Também pode ser editado em *Shift + clique na ⚙*.|
+|`TabWon_configs/TabWon_configs.ini`|Criado pelo TabWon na primeira execução, se não existir (não vem no repositório nem no instalador). Configurações que valem para todos os usuários: itens do menu, identificadores das consultas, pasta do TabWin, onde salvar as exportações, marcação de vários itens no filtro das seleções (e o separador), paletas, idiomas e ícones padrão. Também pode ser editado em *Shift + clique na ⚙*.|
 |[`TabWon_configs/icones/LEIA-ME.txt`](TabWon_configs/icones/LEIA-ME.txt)|Como funcionam os modelos de ícones e como criar um novo.|
 |[`Imagens/README.md`](Imagens/README.md)|Como editar as imagens e criar ícones no GIMP.|
 |[`TabWonDBC/README.md`](TabWonDBC/README.md)|Como compilar e usar o TabWonDBC.|
@@ -288,7 +303,15 @@ barra de endereço e tecle Enter.
 ## 9. Compilar o TabWonDBC
 
 O TabWon depende do **TabWonDBC.exe** para ler os DBCs (conversão para Parquet) e para converter
-DBF ⟺ DBC. Ele precisa ser compilado uma vez e colocado na pasta **`TabWon_configs`**.
+DBF ⟺ DBC. Ele precisa ser compilado e colocado na pasta **`TabWon_configs`**.
+
+**O jeito mais fácil:** com o **.NET 8 SDK** instalado, o `compilar.bat` da [seção 10](#10-compilar-o-tabwon)
+já compila o TabWonDBC e coloca o `TabWonDBC.exe` em `TabWon_configs` do programa compilado. A
+compilação é feita numa cópia, dentro da pasta `Compilado`, e a pasta `TabWonDBC` do projeto não
+recebe `bin`, `obj` nem executáveis. Sem o .NET 8 SDK, ele usa o `TabWonDBC.exe` que já estiver em
+`TabWon_configs`.
+
+Para compilar só o TabWonDBC, à mão:
 
 1. Instale o **.NET 8 SDK** e confira no prompt: `dotnet --version` (deve mostrar `8.0.xxx`).
 2. Abra o prompt na pasta `TabWonDBC` e rode:
@@ -322,27 +345,40 @@ e todo o resto (configurações, DEFs, CNVs, DBCs) fica do lado de fora, editáv
    * `TabWon.py`
    * `TabWon.spec`
    * `compilar.bat`
-   * `TabWon_configs\TabWon_icos.ico` (e o `TabWonDBC.exe`, da [seção 9](#9-compilar-o-tabwondbc))
+   * `TabWon_configs\TabWon_icos.ico`
+   * a pasta `TabWonDBC` (com o .NET 8 SDK instalado, o TabWonDBC é compilado junto; sem ele, deixe
+   o `TabWonDBC.exe` em `TabWon_configs`, veja a [seção 9](#9-compilar-o-tabwondbc))
    * `AVISO.md`, `README.md` e `TabWon_LEIA-ME.txt`
    * a pasta `loader` (código do `TabWon.exe`)
 3. Dê **duplo clique em `compilar.bat`**. Tudo é feito dentro da pasta **`Compilado`**. Ele:
 
-   * cria um ambiente Python limpo só para a compilação (`Compilado\venv`), sem administrador;
+   * cria um ambiente Python limpo só para a compilação (`Compilado\venv`), sem administrador. Ele
+   procura o Python pelo `py`, pelo `python` e nas pastas de instalação padrão, e ignora o atalho da
+   Microsoft Store. Se o ambiente estiver incompleto (por exemplo, sem o `activate.bat`, ou criado
+   com um Python que foi desinstalado), ele é apagado e criado de novo;
    * baixa as bibliotecas e o PyInstaller;
    * gera o programa principal (`TabWon_tabulador.exe`);
+   * compila o TabWonDBC (`TabWonDBC.exe`) a partir de uma cópia da pasta `TabWonDBC`, sem
+   alterar a original;
    * compila o loader (`TabWon.exe`) com o `loader\compilar_loader.bat`;
    * junta tudo em **`Compilado\dist\TabWon`**: `TabWon.exe` (loader), `TabWon_tabulador.exe`,
-   `TabWon_dependencias\`, `TabWon_configs\` (sem logs, cache e pastas pessoais, e com a pasta do
-   TabWin em branco no INI), `TabWonDBC\` (código, sem `bin` e `obj`), `AVISO.md`, `README.md` e
-   `TabWon_LEIA-ME.txt`.
+   `TabWon_dependencias\`, `TabWon_configs\` (com o `TabWonDBC.exe`, sem logs, cache e pastas
+   pessoais, e com a pasta do TabWin em branco no INI), `AVISO.md`, `README.md` e
+   `TabWon_LEIA-ME.txt`. O código do TabWonDBC não vai junto: só o `TabWonDBC.exe`, em
+   `TabWon_configs`.
 4. No fim, ele pergunta se você quer **manter apenas o que importa**:
 
    * **S:** copia para a pasta **`TabWon_compilado`**, um nível acima da pasta do projeto, e apaga a
-   pasta `Compilado`. A pasta `TabWon_compilado` não é apagada: só os arquivos novos ou alterados são
-   sobrescritos, a `TabWon_dependencias` é sincronizada (para não sobrar biblioteca antiga) e um
-   `TabWon_configs.ini` que já esteja lá é mantido. É dessa pasta que o gerador do instalador lê os
-   arquivos;
+   pasta `Compilado`. Antes de copiar, o conteúdo antigo da `TabWon_compilado` é apagado (só um
+   `TabWon_configs.ini` que já esteja lá é mantido), para ela ficar igual à compilação nova. É dessa
+   pasta, ao lado do `gerar_instalador.bat`, que o gerador do instalador lê os
+   arquivos, e o `TabWonDBC.exe` já está em `TabWon_compilado\TabWon_configs`;
    * **N:** deixa tudo em `Compilado\dist\TabWon`.
+
+Se a variável de ambiente `TABWON_AUTOMATICO` for `S` (é o que faz o gerador do instalador antes de
+chamar o `compilar.bat`), a resposta é **S** automaticamente e nenhuma pausa espera o Enter.
+O `TabWon_configs.ini` não entra no instalador nem no zip portátil: o TabWon cria esse arquivo na
+primeira execução, se ele não existir, e quem só atualiza mantém as próprias configurações.
 
 A primeira compilação leva alguns minutos. Se você mantiver a pasta `Compilado`, as seguintes são
 mais rápidas, porque o ambiente Python já está pronto. Se aparecer um erro
@@ -377,7 +413,7 @@ TabWon/
 ├─ TabWon_tabulador.exe     ← programa principal, gerado na compilação
 ├─ TabWon_dependencias/     ← gerado na compilação (não mexer)
 ├─ TabWon_configs/          ← copie a pasta do projeto
-│   ├─ TabWonDBC.exe        ← compilado na seção 9
+│   ├─ TabWonDBC.exe        ← compilado pelo compilar.bat (ou na seção 9)
 │   └─ Outros arquivos      ← Demais arquivos originais deste diretório
 ├─ SEU_ARQUIVO.def          ← seus DEFs
 ├─ SEU_ARQUIVO.cnv          ← seus CNVs (ou nas pastas indicadas nos DEFs)
@@ -391,8 +427,8 @@ o caminho escrito no DEF (sem diferenciar maiúsculas e minúsculas). Só quando
 existe no computador o TabWon procura os mesmos nomes na pasta do DEF.
 * Os usuários precisam de **permissão de gravação** na pasta do TabWon. Sem ela, o `TabWon.exe`
 mostra "Seu usuário não tem permissão de escrita, contate o suporte técnico." e não abre.
-* **Não copie** as pastas `.usuarios`, `.cache_dbc` e `.backups_consultas` do seu computador:
-elas são pessoais e o TabWon as recria.
+* **Não copie** as pastas `.usuarios`, `.backups_consultas` e `TabWon_parquet` (nem o
+`TabWon_analises.json`) do seu computador: são pessoais ou cache, e o TabWon as recria.
 * Inclua `LICENSE` e `AVISO.md` ao distribuir (exigência da licença).
 * Para **atualizar** o programa, troque apenas o `TabWon.exe`, o `TabWon_tabulador.exe` e a
 `TabWon_dependencias`. As configurações, consultas salvas e preferências são preservadas.
@@ -409,7 +445,10 @@ Nessa pasta ficam os DEFs e CNVs e, dentro de `TabWon_configs`, as consultas sal
 pesquisas e as preferências de cada usuário. Assim, rodando da rede ou instalado em cada
 computador, todos compartilham as mesmas consultas.
 
-O cache dos DBCs (`TabWon_configs\.cache_dbc`) fica na pasta do próprio TabWon. Com o TabWon
+O cache dos DBCs fica na pasta visível **`TabWon_parquet`**, ao lado do executável do TabWon (o
+cache das versões anteriores, em `TabWon_configs\.cache_dbc`, é transferido sozinho), com o índice
+`TabWon_Parquet.ini`; se um DBC mudar, o Parquet é refeito antes da próxima tabulação. Na mesma sessão,
+a conferência de cada DBC é reaproveitada enquanto a data/hora e o tamanho não mudam. Com o TabWon
 rodando da rede, um DBC convertido por um usuário já serve para todos. Com o TabWon instalado em
 cada computador, cada máquina tem o seu cache. Um usuário sem permissão de gravação na pasta do
 cache usa um cache próprio no computador (`%LOCALAPPDATA%\TabWon\cache_dbc`).

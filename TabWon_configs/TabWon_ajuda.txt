@@ -1,6 +1,6 @@
 TabWon — Guia de Ajuda
 
-Versão: 1.00.4
+Versão: 1.00.5
 
 
 === Sobre este guia
@@ -72,15 +72,38 @@ A lista completa também está em *⚙ → Atalhos de teclado* (F1).
   g) *Ctrl+F* — buscar na tabela;  *F3* — buscar o próximo;
   h) *Ctrl+Z / Ctrl+Y* — desfazer / refazer;
   i) *Ctrl + / Ctrl − / Ctrl+0* — zoom da tabela;
-  j) *Ctrl+C* — copiar o trecho selecionado;  *Ctrl+A* — selecionar tudo.
+  j) *Ctrl+C* — copiar o trecho selecionado;  *Ctrl+A* — selecionar tudo;
+  k) *Ctrl+Shift+C* — copiar o trecho selecionado com os títulos das
+     colunas.
+
+*Análises cruzadas*
+
+  a) *F5* — executar o SQL;
+  b) *Arrastar um campo até outro* — ligar as tabelas;
+  c) *Botão direito na ligação* — mudar o tipo de junção ou excluir.
+
+*Menu ⚙*
+
+  a) *Ctrl+Shift+M* — abre o menu;
+  b) *Ctrl+Shift+G* (ou *Ctrl+,*) — Configurações;
+  c) *Ctrl+Shift+U* — Últimas pesquisas;
+  d) *Ctrl+Shift+D* — Editar / Criar DEF;
+  e) *Ctrl+Shift+V* — Editar / Criar CNV;
+  f) *Ctrl+Shift+B* — DBF ⟺ DBC;
+  g) *Ctrl+Shift+L* — Consultas em lote;
+  h) *Ctrl+Shift+A* — Análises cruzadas;
+  i) *Ctrl+Shift+T* — Ver estrutura DBF;
+  j) *Ctrl+Shift+Q* — Consultor SQL;
+  k) *Ctrl+Shift+R* — Relatório de problema;
+  l) *Ctrl+Shift+K* (ou *F1*) — Atalhos de teclado;
+  m) *Ctrl+Shift+N* — Novidades da versão;
+  n) *Ctrl+Shift+I* — Sobre;
+  o) *Ctrl+Shift+H* — Ajuda.
 
 *Geral*
 
-  a) *F1* — lista de atalhos;
-  b) *Ctrl+,* — Configurações;
-  c) *Ctrl+Shift+L* — rodar consultas em lote;
-  d) *Shift + clique na ⚙* — Configurações avançadas;
-  e) *Esc* — fecha a janela aberta.
+  a) *Shift + clique na ⚙* — Configurações avançadas;
+  b) *Esc* — fecha a janela aberta.
 
 *Com o mouse*
 
@@ -88,8 +111,8 @@ A lista completa também está em *⚙ → Atalhos de teclado* (F1).
   b) *Duplo clique em uma coluna em "Editar / Mover colunas"* — aplica
      formatação;
   c) *Duplo clique em uma consulta salva* — carrega a consulta;
-  d) *Duplo clique numa célula do resultado* — permite selecionar e
-     copiar parte do texto ou do valor, sem editar.
+  d) *Duplo clique na divisa entre os títulos do resultado* — ajusta a
+     largura da coluna ao conteúdo.
 
 
 === Exemplo prático de tabulação
@@ -334,6 +357,13 @@ cujos códigos não estão previstos no CNV:
 A escolha é gravada no log (*Não_Classificados=0, 1 ou 2*), como no
 TabWin, e vale também para consultas salvas e superlogs.
 
+*Posição e tamanho do CNV:* quando a posição do item no DEF somada ao
+tamanho do código do CNV passa do tamanho do campo (por exemplo, ano e
+mês guardados em campos vizinhos), o TabWon lê esse trecho do registro,
+como o TabWin. Se mesmo assim nenhum código do arquivo estiver no CNV,
+a mensagem de erro mostra exemplos de valores do arquivo e de códigos
+do CNV, para conferir o DEF.
+
 
 === Ignorar zerados
 
@@ -400,9 +430,9 @@ Após a tabulação, você vê:
 *Duplo clique no título da tabela* abre o modal de detalhes (título, cor
 do texto, mostrar/ocultar TOTAL e a coluna Total tabulado).
 
-*Copiar um trecho:* dê um *duplo clique numa célula* para selecionar o
-texto ou o valor e copiar só uma parte (Ctrl+C). Nada é alterado na
-tabela. O botão direito também tem *📋 Copiar valor*.
+*Copiar um valor:* o botão direito numa célula tem *📋 Copiar valor*. O
+duplo clique não abre caixa de edição: a tabela nunca é alterada sem
+querer.
 
 *Selecionar e copiar um trecho:* clique numa célula e arraste (ou use
 *Shift + clique*) para selecionar um bloco, como no Excel. Clique nos
@@ -411,6 +441,11 @@ ou colunas inteiras, e *Ctrl+A* seleciona tudo. *Ctrl+C* (ou o botão
 direito → *📋 Copiar seleção*) copia só esse trecho como texto puro,
 com colunas separadas por tabulação, pronto para colar numa planilha.
 *Esc* desfaz a seleção.
+
+*Copiar com os títulos:* *Ctrl+Shift+C* (ou o botão direito →
+*📋 Copiar seleção com títulos*) copia o trecho junto com os títulos das
+colunas, na primeira linha. Ordenar pelos títulos continua funcionando
+normalmente.
 
 
 === Como ler a tabela
@@ -648,12 +683,15 @@ credibilidade).
 === Buscar na tabela
 
 O botão *🔎* (Ctrl+F) abre a busca. Digite o texto e clique em *Próximo*
-(ou F3): a célula encontrada fica selecionada.
+(ou F3): a célula encontrada fica *destacada em amarelo* e a tabela rola
+até ela na hora. O destaque acompanha a rolagem e some ao clicar nele.
+A busca só abre na tela de resultado.
 
   a) *Busca cíclica* (marcada) — ao chegar ao fim, volta ao início;
   b) *De trás para frente* — busca de baixo para cima;
   c) *Destacar linhas* — pinta todas as linhas que têm o valor. Cada
-     nova busca destacada usa outra cor.
+     nova busca destacada usa outra cor, e a linha encontrada já aparece
+     com a cor do destaque.
 
 Maiúsculas, minúsculas, acentos e pontos de milhar são ignorados (assim
 "202609" encontra "202.609").
@@ -844,6 +882,11 @@ nome, o TabWon pede para escolher outro.
 (nomes de equipes, por exemplo), escolha um ao salvar. O nome final fica
 "Identificador - Nome", o que organiza a lista de consultas salvas.
 
+*Salvar como privado:* marque *🔒 Salvar como privado (só você vê)*. A
+consulta recebe o identificador *Particular* e só aparece para você.
+Depois ela pode ser publicada ou compartilhada (veja a seção *Consultas
+privadas e compartilhadas*).
+
 *Proteção:* o arquivo de consultas salvas é protegido contra gravação
 simultânea (vários usuários na mesma pasta de rede) e, a cada alteração,
 o TabWon guarda uma cópia de segurança em
@@ -856,15 +899,47 @@ O botão "⚙ Gerenciar" abre uma janela com todas as consultas salvas.
 Você pode:
 
   a) *Carregar* (ou *duplo clique* / Enter);
-  b) Renomear;
-  c) Excluir;
-  d) *✎ Editar SQL* — abre uma consulta SQL no Consultor SQL.
+  b) *✎ Editar* — muda o nome, o identificador e a privacidade (publicar
+     uma consulta privada ou torná-la privada);
+  c) *👥 Compartilhar* — envia uma cópia de uma consulta privada para
+     outro usuário;
+  d) Excluir;
+  e) *✎ Editar SQL* — abre uma consulta SQL no Consultor SQL.
+
+Abaixo da lista aparece se a consulta selecionada é pública ou privada e
+quem a criou.
 
 Cada consulta é marcada com *S ▶* (superlog), *L ▶* (log simples) ou
 *Q ▶* (consulta SQL, que executa e vai direto ao resultado). Os nomes
 ficam alinhados, qualquer que seja a letra.
 
-Renomear e excluir podem ser ocultados pelas Configurações avançadas.
+Editar e excluir podem ser ocultados pelas Configurações avançadas.
+
+
+=== Consultas privadas e compartilhadas
+
+Toda consulta salva é *pública* por padrão: aparece para todos que usam a
+mesma pasta do TabWin. Para guardar uma consulta só para você, marque
+*🔒 Salvar como privado* ao salvar.
+
+  a) *Particular* — a consulta privada recebe o identificador
+     *Particular*, que só aparece para quem a criou;
+  b) *Publicar* — em *⚙ Gerenciar → ✎ Editar*, desmarque *privado* e
+     escolha um dos identificadores da instalação: a consulta passa a
+     aparecer para todos;
+  c) *Tornar privada de novo* — também em *✎ Editar*; só quem criou a
+     consulta pode fazer isso;
+  d) *👥 Compartilhar* — envia uma *cópia* da consulta privada para um
+     ou mais usuários que já usaram o TabWon nesta pasta. A cópia fica
+     privada para cada um, e a sua continua igual.
+
+As mesmas regras valem para as análises salvas das *Análises cruzadas*.
+Nas listas, as consultas privadas aparecem com *fundo escuro*.
+
+O administrador vê e altera os itens de todos os usuários em
+*Configurações avançadas → Itens dos usuários*, e pode desativar a opção
+de salvar como privado. *Excluir minhas configurações* apaga os seus
+itens privados, mas nunca os públicos nem as cópias já compartilhadas.
 
 
 === Nova Consulta
@@ -876,9 +951,16 @@ que você troque o DEF ou os arquivos DBC.
 Se, ao reexecutar a tabulação, um gráfico apontar para colunas que não
 existem mais, ele aparece marcado com *"(Necessário editar)"*.
 
-*Para começar do zero*, use "Limpar seleções" (na tela de seleção) —
-isso apaga ajustes, gráficos e seleções, voltando ao estado inicial do
-DEF.
+*Para começar do zero*, use "Limpar seleções" (na tela de seleção).
+Com um superlog carregado, ele funciona em duas etapas e o botão mostra
+*🧹 Voltar ao log original*:
+
+  a) *1º clique* — tira os ajustes e gráficos do superlog e mantém as
+     seleções, como num log simples;
+  b) *2º clique* — limpa todas as seleções, voltando ao estado inicial
+     do DEF.
+
+Sem superlog, um único clique já limpa tudo.
 
 
 === Exportação XLSX
@@ -948,20 +1030,38 @@ pode abrir o arquivo ou a pasta.
 Na primeira leitura de um DBC, o TabWon converte o arquivo para Parquet
 e guarda em cache. As próximas leituras são *muito mais rápidas*.
 
-Se o DBC for alterado (data/hora ou tamanho diferente), o cache é
-automaticamente invalidado e o arquivo é convertido de novo.
+Se o DBC for alterado (data/hora, tamanho ou conteúdo diferente), o
+cache é automaticamente invalidado e o arquivo é convertido de novo
+antes de tabular.
 
-Os arquivos ficam em *TabWon_configs/.cache_dbc/*, na pasta do próprio
-TabWon, e o índice em *TabWon_configs/.cache_dbc/_index.json*.
+Os arquivos ficam na pasta *TabWon_parquet*, ao lado do executável do
+TabWon (visível, no mesmo nível de *TabWon_configs*), e o índice em
+*TabWon_parquet/TabWon_Parquet.ini*: para cada DBC, o nome, a data/hora
+e o tamanho do DBC, a data/hora da conversão e o Parquet
+correspondente. O cache das versões anteriores
+(*TabWon_configs/.cache_dbc*) é transferido para lá automaticamente.
+
+*Conferência automática:* quando as seleções não deixam nenhum registro,
+a tabela aparece com zeros, como no TabWin, e uma vez por sessão o
+TabWon lê os DBC de novo sem o cache. Se o cache não correspondia ao
+DBC, ele é refeito sozinho e a tabulação continua.
 
 *Vários usuários na rede:* o cache é compartilhado: um DBC convertido
 por um usuário serve para todos. Se o seu usuário não conseguir ler ou
-gravar a pasta *.cache_dbc/* da rede, o TabWon usa automaticamente um
+gravar a pasta *TabWon_parquet* da rede, o TabWon usa automaticamente um
 cache local no seu computador (em *%LOCALAPPDATA%\TabWon\cache_dbc*),
 que é limpo sozinho depois de 7 dias sem uso.
 
-*Para limpar o cache manualmente:* apague a pasta *.cache_dbc/*. Na
+*Tabulações seguidas:* na mesma sessão, o TabWon guarda a impressão
+digital de cada DBC já conferido e só a calcula de novo se a data/hora
+ou o tamanho do DBC mudarem. Assim, tabular de novo os mesmos DBC lê só
+o Parquet, o que faz diferença quando os DBC estão na rede.
+
+*Para limpar o cache manualmente:* apague a pasta *TabWon_parquet*. Na
 próxima vez que você tabular, o TabWon recria o cache do zero.
+
+*Gerar o Parquet de vários DBC de uma vez:* use o botão *⚡ Parquet* do
+Conversor DBF ⟺ DBC.
 
 
 === Configurações
@@ -974,8 +1074,9 @@ Em *⚙ → Configurações* (Ctrl+,) cada usuário escolhe:
      fechar sem salvar, as cores anteriores voltam;
   b) *🌐 Idioma* — o idioma da interface (veja a seção *Idioma*);
   c) *👤 Minhas configurações* — o seu nome (até 50 caracteres; não pode
-     ficar em branco) e o botão para excluir as suas preferências (as
-     consultas salvas são mantidas).
+     ficar em branco) e o botão para excluir as suas configurações:
+     preferências, últimas pesquisas e itens privados (consultas e
+     análises públicas ou compartilhadas são mantidas).
 
 As preferências ficam em *TabWon_configs/.usuarios/<usuário>.ini*, na
 pasta do TabWin, e valem só para o seu usuário do Windows.
@@ -1017,7 +1118,8 @@ listas de opções internas.
 
 === Últimas pesquisas
 
-O TabWon guarda sozinho as *10 últimas tabulações* de cada usuário,
+O TabWon guarda sozinho as *100 últimas tabulações* de cada usuário
+(quantidade ajustável nas Configurações avançadas, de 1 a 1000),
 com todos os ajustes feitos no resultado (colunas, operações,
 transpor, títulos, gráficos etc.). Cada ajuste é salvo na hora, sem
 precisar fazer nada.
@@ -1026,7 +1128,8 @@ Em *⚙ → Últimas pesquisas* aparece a lista com a data, o DEF e a
 consulta. *▶ Executar* (ou duplo clique) refaz a tabulação e vai
 direto ao resultado, sem passar pela tela de opções. Para mudar as
 opções depois, use o botão de nova consulta. *✖ Tirar da lista*
-remove a pesquisa.
+remove a pesquisa. O campo *🔎 Filtrar* mostra só as pesquisas cuja
+data, DEF ou consulta contenham o texto digitado.
 
 === Baixados
 
@@ -1105,18 +1208,29 @@ O modelo padrão da instalação e a lista de modelos ficam na seção
   a) *Pasta do TabWin* — a pasta dos DEFs, CNVs, consultas salvas e
      preferências dos usuários (veja a seção *Pasta do TabWin*);
   b) *Menu e consultas* — exibir ou ocultar no menu os editores de DEF e
-     CNV, o Consultor SQL e o conversor; permitir renomear e excluir
-     consultas salvas; lista de identificadores (um por linha); permitir
-     salvar XLSX e CSV na pasta do TabWon e do TabWin;
+     CNV, o Consultor SQL, o conversor, *Ver estrutura DBF* e *Análises
+     cruzadas* (e permitir ou não pastas da rede nas análises, desativado
+     por padrão); permitir
+     editar e excluir consultas salvas e salvar como privado; quantas
+     *últimas pesquisas* guardar por usuário (padrão 100); lista de
+     identificadores (um por linha); permitir salvar XLSX e CSV na pasta
+     do TabWon e do TabWin;
      no *Filtro das seleções*, ligar ou desligar a marcação de vários
      itens e escolher o separador (padrão *;*);
   c) *Cores* — paletas disponíveis (marque e ordene), paleta padrão e
      modo padrão;
   d) *Usuários* — lista de quem tem preferências salvas, com a opção de
      excluí-las;
-  e) *Idioma* — idiomas disponíveis e idioma padrão.
+  e) *Itens dos usuários* — todas as consultas e análises salvas,
+     inclusive as privadas, com filtro por usuário: publicar, tornar
+     privado, renomear ou excluir. Essas ações valem na hora;
+  f) *Idioma* — idiomas disponíveis e idioma padrão.
 
 Clique em "💾 Salvar no INI" para gravar.
+
+O *TabWon_configs.ini* é criado pelo TabWon na primeira execução, se
+não existir: o instalador e o zip portátil não trazem esse arquivo, para
+não apagar os ajustes de quem só está atualizando.
 
 
 === Editor de DEF e editor de CNV
@@ -1186,7 +1300,13 @@ indicadas na linha A dos DEFs da pasta do TabWin:
      aparece selecionado do outro lado;
   b) *Auto testar CRC* (marcado) confere a integridade de cada DBC
      gerado;
-  c) *🔍 Verificar integridade* testa DBCs existentes sem gravar nada;
+  c) *🔍 Integridade* testa os DBC selecionados sem gravar nada: descompacta
+     cada um e confere o CRC e o tamanho; confere também se o Parquet
+     existe, se é do DBC atual e se tem o mesmo número de registros. O
+     resultado mostra as colunas *DBC (CRC)* e *Parquet*; quando há Parquet
+     faltando ou diferente, *🔧 Corrigir Parquet* cria ou refaz esses
+     Parquet e, ao terminar, confere de novo os mesmos DBC. Os DBC não são
+     alterados; DBC com falha devem ser baixados ou convertidos de novo;
   d) Arquivos *em laranja* têm nome fora do padrão da pasta: use
      "⚠ Corrigir local…" para mover, renomear ou excluir;
   e) Importar, renomear, copiar, mover e excluir arquivos;
@@ -1194,25 +1314,154 @@ indicadas na linha A dos DEFs da pasta do TabWin:
   g) Ao gerar um DBC, o TabWon já cria o *cache Parquet* dele, e a
      primeira tabulação desse arquivo fica mais rápida;
   h) A extensão segue as maiúsculas e minúsculas do original: *.dbf*
-     vira *.dbc* e *.DBF* vira *.DBC* (e vice-versa).
+     vira *.dbc* e *.DBF* vira *.DBC* (e vice-versa);
+  i) *⚡ Parquet* (ao lado de *🔍 Integridade*) gera de uma vez o cache
+     Parquet dos DBC que ainda não têm: de todos os listados ou, se
+     houver seleção, só dos selecionados. Ao abrir a lista, o TabWon
+     confia no *TabWon_Parquet.ini*: mostra na hora, com *fundo verde*,
+     os DBC que já foram convertidos uma vez, sem reler os DBC nem
+     conferir os Parquet. Se um DBC for apagado da pasta, ele sai do
+     *TabWon_Parquet.ini* (e o Parquet dele é apagado); se outro arquivo
+     entrar no lugar com o mesmo nome, ele é convertido sozinho na
+     próxima tabulação, porque a correspondência entre o DBC e o Parquet
+     continua sendo conferida na hora de tabular. Enquanto gera, o botão
+     mostra o percentual, por exemplo *⚡ Parquet (45%)*. Os DBC não são
+     alterados;
+  j) Durante qualquer operação, o botão *✖ Cancelar* aparece ao lado
+     da barra de progresso. Ao cancelar, nenhum arquivo parcial fica na
+     pasta e o arquivo de destino que já existia não é alterado.
 
 A conversão rápida usa o *TabWonDBC.exe 2.2* (pasta TabWon_configs). Sem
 ele, a conversão é feita em Python, bem mais lenta.
 
 
-=== Rodar consultas em lote
+=== Ver estrutura DBF
 
-Em *⚙ → Rodar consultas em lote* (Ctrl+Shift+L):
+Em *⚙ → 🧾 Ver estrutura DBF*, abra um arquivo *DBF* ou *DBC* para ver
+os campos do cabeçalho: nome, tipo (caractere, numérico, data, lógico,
+memo etc.), tamanho, decimais e posição no registro. Também aparecem a
+quantidade de registros, o tamanho do registro, a data da última
+atualização e a codificação.
 
-  a) Marque as consultas salvas desejadas;
-  b) Escolha a pasta de destino (fica lembrada);
-  c) Clique em "▶ Rodar".
+  a) Só o cabeçalho é lido, por isso é rápido mesmo em arquivos grandes
+     ou na rede;
+  b) *CREATE TABLE* — o comando para criar a tabela num banco de dados,
+     no *Formato* escolhido: *SQL* (padrão, aceito pela maioria dos
+     bancos), PostgreSQL, SQL Server, MySQL, SQLite, DuckDB ou Oracle. O
+     nome da tabela pode ser trocado;
+  c) *📋 Copiar SQL* e *💾 Salvar .sql…* — copiam ou gravam o comando;
+  d) *📋 Copiar lista de campos* — copia a tabela de campos, com
+     títulos, para colar numa planilha.
 
-Cada consulta é executada e gravada em um XLSX (com log), com o nome da
-consulta. É possível parar depois da consulta atual. Ao final, um resumo
-mostra o que foi gravado e o que teve problema (por exemplo, DEF ou
-arquivos não encontrados).
+O item pode ser ocultado pelas Configurações avançadas.
 
+
+=== Análises cruzadas
+
+Em *⚙ → 🔀 Análises cruzadas* você cruza arquivos DBF (e DBC) como no
+Access, sem escrever SQL. As análises abrem numa *tela própria*, com a
+faixa roxa *🔀 ANÁLISES CRUZADAS* no alto: enquanto ela está aberta, os
+botões e atalhos da tabulação ficam escondidos. Para voltar, clique em
+*🏠 Voltar ao TabWon* (no alto ou no rodapé).
+
+  a) *📁 Escolher pasta…* — a pasta dos arquivos. À esquerda aparecem os
+     DBF e DBC; clique em ▸ para ver os campos;
+  b) *Duplo clique* num arquivo (ou *➕ Adicionar à área*) coloca a
+     tabela na área de desenho. O mesmo arquivo pode entrar mais de uma
+     vez, com outro apelido. Arraste a caixa pelo título para mover;
+  c) *Ligar tabelas* — arraste um campo de uma tabela até o campo
+     correspondente de outra. Aparece uma seta entre eles. Com o botão
+     direito na ligação (ou em *🔗 Uniões*) você escolhe o tipo de
+     junção: só os registros correspondentes, todos de uma das tabelas
+     ou todos das duas; também pode inverter ou excluir a ligação;
+  d) *☐ / ☑* — marque os campos que devem aparecer no resultado;
+  e) Na linha de opções, depois de *Limite*, ficam *🔗 Uniões*,
+     *▽ Condições* e *⊘* (Limpar filtros). *▽ Condições* abre as condições
+     aplicadas, numa lista legível: *➕ Adicionar condição…*, *✎ Editar*
+     (ou duplo clique), *🗑 Excluir* e *⊘ Limpar todos os filtros e
+     condições*. Cada condição usa a tabela, o campo, a condição (é igual
+     a, é diferente de, é maior/menor que, está entre, contém, não
+     contém, começa com, termina com, está na lista, está vazio…) e o
+     valor; a partir da segunda, escolha se ela se junta às anteriores
+     com *E* (precisa atender às duas) ou *OU* (basta atender a uma).
+     Campos de número só aceitam algarismos, sinal de menos e vírgula
+     nos decimais; datas em dd/mm/aaaa; a quantidade (QTD), só números
+     inteiros. Quando há condições, o botão *▽ Condições* fica destacado
+     e o *⊘* passa a limpar todas elas. Opções: *Contar por campos marcados* (agrupa e
+     acrescenta a coluna QTD; com ela, a condição *Quantidade de
+     registros (QTD)* filtra os grupos), *Sem repetidos* e *Limite* de
+     linhas;
+  f) O *SQL* é gerado sozinho e pode ser editado à mão. Depois de
+     editar, *⤵ Aplicar no diagrama* leva o SQL para o desenho: tabelas,
+     ligações e tipos de junção, campos marcados, condições, contagem,
+     sem repetidos e limite. Se a estrutura do SQL editado não tiver
+     representação no diagrama ou contiver erros, o TabWon avisa e
+     mantém o SQL editado para você corrigir; uma
+     condição que não cabe nos modelos fica na lista como *SQL escrito à
+     mão*. *⟲ Redefinir* descarta a edição e volta a
+     gerar o SQL a partir do desenho;
+  g) *▶ Executar (F5)* mostra o resultado abaixo (se o SQL tiver erro,
+     aparece *Seu código SQL possui erro!*); *📋 Copiar resultado*
+     copia o que está na tela (com títulos) e *💾 Salvar resultado ▾*
+     grava tudo num destes formatos: *Excel (.xlsx)*, *CSV* separado por
+     ponto e vírgula ou *texto (.txt)* com as colunas alinhadas por
+     espaços;
+  h) O SQL fica num painel à direita do resultado, aberto por padrão e
+     com cerca de 550 pixels de largura, com o fundo lilás que marca a
+     área do SQL. A faixa lateral roxa *Ocultar SQL* / *Mostrar SQL*
+     fecha e abre o painel, *📋 Copiar* copia o SQL e a largura pode ser
+     ajustada arrastando a divisão. A sua escolha fica guardada;
+  i) *↶* e *↷* (ao lado de *🛠 Mais opções*) desfazem e refazem as
+     alterações do diagrama, do SQL e das condições; fora dos campos de
+     texto, valem também *Ctrl+Z* e *Ctrl+Y*.
+
+*Análises salvas:* *💾 Salvar* guarda a pasta, as tabelas, as ligações,
+os campos marcados, as condições e as opções com um nome (identificador + nome, como
+nas consultas salvas). Elas aparecem só nesta tela, na lista *Análises
+salvas*, para todos os usuários, com as cores dos identificadores; as
+privadas (*Particular*) só para quem as criou, com fundo escuro. Em
+*🛠 Mais opções* há *Nova análise*, *Salvar como*, *Editar
+nome e privacidade*, *Compartilhar uma cópia* e *Excluir*.
+
+As análises salvas em versões anteriores, com o filtro escrito em SQL, são
+convertidas em condições ao abrir; o que não couber nos modelos fica como
+*SQL escrito à mão*.
+
+Tudo é somente leitura: nenhum arquivo DBF ou DBC é alterado. Por
+padrão, só pastas deste computador são aceitas; pastas da rede podem
+ser permitidas nas Configurações avançadas.
+
+
+=== Consultas em lote
+
+Em *⚙ → Consultas em lote* (Ctrl+Shift+L), siga os passos da janela:
+
+  1) *Marque as consultas* — logs, superlogs e consultas SQL salvas (e, se
+     houver, o *▶ Log da tela atual*). Ao lado de cada nome aparece quantos
+     DBC o log tem gravados ou *(sem DBC)*;
+  2) *Escolha os DBC* — só é preciso quando alguma consulta marcada não tem
+     DBC gravado: marque os DBC que ela deve usar (a lista é a do DEF dessa
+     consulta; em cada consulta valem os DBC com o mesmo nome). As consultas
+     que já têm DBC usam os delas, a não ser que você marque *Usar estes DBC
+     também nas consultas que já têm DBC gravados*;
+  3) *Como tabular* — *Juntar os DBC* (uma tabulação por consulta, somando
+     os valores de todos os DBC) ou *Cada DBC é uma consulta* (uma tabulação
+     por DBC, cada uma com o seu log ou superlog);
+  4) *Formato dos arquivos* — *XLSX formatado, com o log* (um arquivo para
+     cada consulta ou uma planilha para cada consulta num só arquivo, com
+     uma planilha *Índice*), *CSV, sem o log* ou *TXT com as colunas
+     alinhadas, com o log*;
+  5) *Onde salvar e com que nome* — informe o nome e a pasta. Os arquivos
+     saem como *01_nome*, *02_nome*, *03_nome*… (ou um só *nome.xlsx*, com
+     as planilhas *01_…*, *02_…*). A lista embaixo mostra, antes de rodar,
+     cada arquivo ou planilha, a consulta e os DBC. Se algum arquivo já
+     existir, o TabWon pergunta antes de substituir.
+
+Clique em *▶ Rodar*. As tabulações rodam sem aparecer na tela: um aviso
+centralizado pede para aguardar e permite parar depois da tabulação atual.
+Ao final, um resumo mostra o que foi gravado e o que teve problema (por
+exemplo, DEF ou arquivos não encontrados), com o botão *📂 Abrir a pasta*,
+e a tela de seleção volta ao que era antes de abrir o lote.
 
 === Relatório de problema
 
@@ -1277,8 +1526,13 @@ lenta na primeira vez; depois o cache acelera as próximas leituras.
      configurações. No Linux/Mac, a leitura é feita em Python (mais
      lenta na primeira vez).
 
-  b) *"Após os filtros, não restaram registros"* — revise as Seleções
-     ativas; algum filtro está restritivo demais.
+  b) *Tabela só com zeros*, com o aviso "As seleções ativas não
+     retornaram nenhum registro" — nenhum registro atende às Seleções
+     ativas, e a tabela aparece com zeros, como no TabWin. O link
+     *Mais informações*, ao lado do aviso, mostra o [Debug de Filtros]
+     (também gravado no log), com o que conferir: se o CNV da seleção
+     corresponde ao campo e à posição definidos no DEF, ou se as tabelas
+     escolhidas têm esses códigos.
 
   c) *"Log inconsistente"* — o DEF informado no log não existe ou o log
      está mal formatado.
