@@ -1,6 +1,6 @@
 TabWon — Free Tabulator
 
-Version: 1.00.5
+Version: 1.00.6
 
 === About the program
 

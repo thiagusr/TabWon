@@ -1,6 +1,6 @@
 TabWon — Help Guide
 
-Version: 1.00.5
+Version: 1.00.6
 
 
 === About this guide
@@ -75,7 +75,14 @@ The full list is also in *⚙ → Keyboard shortcuts* (F1).
   h) *Ctrl+Z / Ctrl+Y* — undo / redo;
   i) *Ctrl + / Ctrl − / Ctrl+0* — table zoom;
   j) *Ctrl+C* — copy the selected range;  *Ctrl+A* — select everything;
-  k) *Ctrl+Shift+C* — copy the selected range with the column headers.
+  k) *Ctrl+Shift+C* — copy the selected range with the column headers;
+  l) *Arrows* — move the selected cell (with *Shift*, extend the
+     selection; with *Ctrl*, go to the edge of the table);
+  m) *Home / End* — go to the first or the last row (with *Ctrl*, to the
+     first or the last cell);
+  n) *Page Up / Page Down* — scroll one screen up or down;
+  o) *Right button (or holding the click) on the column name* —
+     highlight the column or remove the highlight.
 
 *Cross analyses*
 
@@ -443,10 +450,26 @@ everything. *Ctrl+C* (or right button → *📋 Copy selection*) copies only
 that range as plain text, with columns separated by tabs, ready to
 paste into a spreadsheet. *Esc* clears the selection.
 
+*With the keyboard:* the *arrows* move the selected cell, *Shift +
+arrows* extend the selection and *Ctrl + arrows* go to the edge of the
+table. *Home* and *End* go to the first and the last row (with *Ctrl*,
+to the first and the last cell), and *Page Up* and *Page Down* scroll
+one screen. With no cell selected, the first arrow selects the first
+visible cell.
+
 *Copy with headers:* *Ctrl+Shift+C* (or right button → *📋 Copy
 selection with headers*) copies the range together with the column
 headers, in the first line. Sorting by the headings keeps working as
 usual.
+
+*Highlight column:* right-click the column name (or hold the click on
+it) and choose *Highlight column*: the column text gets another color
+(purple, blue, green…, adjusted to dark mode), and the column letter,
+above the name, is colored. *Remove highlight*, in the same place, goes
+back to normal. The windows that create columns (Functions, Statistics,
+Operations and Add column) have the *Highlight column* option,
+unchecked. The highlight goes into the superlog and is kept when saving
+to XLSX.
 
 
 === How to read the table
@@ -655,7 +678,8 @@ appears on the right, along with the columns and the options of each:
      build. The "Put a space between values" option starts unchecked.
 
 *Repeated names* get 2, 3, 4... at the end. All functions go into the
-superlog and can be undone with Ctrl+Z.
+superlog and can be undone with Ctrl+Z. Check *Highlight column* to show
+the new column with the text in another color.
 
 
 === Statistics (Ø)
@@ -680,7 +704,8 @@ values, residuals, Bayesian rate and credible interval).
 
 === Find in table
 
-The *🔎* button (Ctrl+F) opens the search. Type the text and click
+The *🔎* button (Ctrl+F) opens the search, with two tabs: *Search* and
+*Conditional*. In *Search*, type the text and click
 *Next* (or F3): the cell found is *highlighted in yellow* and the table
 scrolls to it right away. The highlight follows the scrolling and
 disappears when you click it. The search only opens on the result
@@ -699,6 +724,27 @@ Uppercase, lowercase, accents and thousands separators are ignored (so
 After highlighting, use *✖ Clear highlights* or *⬆ Move highlighted up*
 (takes the highlighted rows to the top; click again to take them to the
 end).
+
+*Conditional tab:* highlights cells or rows by their value, like
+Excel's conditional formatting:
+
+  a) *Column* — one column, the 1st column (the categories) or all value
+     columns;
+  b) *Condition* — is greater than, is greater than or equal to, is less
+     than, is less than or equal to, is equal to, is different from, is
+     between (two values, including the ends) or contains the text;
+  c) *Value* — numbers and dates as they appear in the table (1.234,5 ·
+     10% · 31/12/2026);
+  d) *Highlight* — only the cells that meet the condition or the whole
+     row;
+  e) *Color* — eight colors; in dark mode they appear in dark tones.
+
+Click *➕ Add rule*. The rules stay in the list, with the number of
+highlighted cells or rows, and the bottom one has priority. Click a rule
+to see its values and use *✖ Remove rule* or *🧹 Clear all*. The TOTAL
+row is not highlighted. *✖ Clear highlights* and *⬆ Move highlighted up*
+also work for the rules, and the colors are kept when saving to XLSX.
+The rules last until the next tabulation.
 
 
 === Chart: available types
@@ -868,6 +914,11 @@ The "Save query" button opens a window where you give the query a
   a) *Save DBC selection* — includes the chosen files in the log;
   b) *Save Super Log* — includes the adjustments and charts.
 
+*Description* (optional, up to 300 characters): explain what the query
+is for. It appears when you hover over the query in the lists (Saved
+queries, ⚙ Manage and Batch queries) and, in italics, in the notice of
+how many files the query requires.
+
 Saved queries are kept in *TabWon_configs/TabWon_logs.log*, in the
 TabWin folder, and can be reloaded in the "Saved queries" selector.
 
@@ -897,14 +948,15 @@ change, TabWon keeps a backup copy in
 The "⚙ Manage" button opens a window with all saved queries. You can:
 
   a) *Load* (or *double-click* / Enter);
-  b) *✎ Edit* — changes the name, the identifier and the privacy (publish
-     a private query or make it private);
+  b) *✎ Edit* — changes the name, the identifier, the description and the
+     privacy (publish a private query or make it private);
   c) *👥 Share* — sends a copy of a private query to another user;
   d) Delete;
   e) *✎ Edit SQL* — opens an SQL query in the SQL Consultant.
 
-Below the list you see whether the selected query is public or private
-and who created it.
+Below the list you see whether the selected query is public or private,
+who created it and, in italics, its description. Hover over a query to
+see its description.
 
 Each query is marked with *S ▶* (superlog), *L ▶* (simple log) or
 *Q ▶* (SQL query, which runs and goes straight to the result). The
@@ -1208,8 +1260,11 @@ Colors tab).
 *Shift + click on ⚙* opens the global settings, saved in
 *TabWon_configs.ini* and valid for all users of the installation:
 
-  a) *TabWin folder* — the folder of the DEFs, CNVs, saved queries and
-     user preferences (see the *TabWin folder* section);
+  a) *General* — the *TabWin folder*, with the DEFs, CNVs, saved
+     queries and user preferences (see the *TabWin folder* section); how
+     many *instances* can be open at the same time (default 5, 1 to 9);
+     and *Export* or *Import settings* (see the *Take the settings to
+     another computer* section);
   b) *Menu and queries* — show or hide in the menu the DEF and CNV
      editors, the SQL Consultant, the converter, *View DBF structure*
      and *Cross analyses* (and allow or not network folders in the
@@ -1233,6 +1288,32 @@ Click "💾 Save to INI" to save.
 TabWon creates *TabWon_configs.ini* on the first run, if it does not
 exist: the installer and the portable zip do not include this file, so
 the settings of whoever is just updating are not erased.
+
+
+=== Take the settings to another computer
+
+In *Advanced settings → General*, the *📤 Export settings...* button
+saves to a ZIP file:
+
+  a) the general settings (*TabWon_configs.ini*);
+  b) the saved queries, the SQL queries and the saved analyses;
+  c) each user's preferences and recent searches;
+  d) the backups of the queries and the color palettes you created.
+
+DBC, DBF and Parquet tables are not included in the ZIP.
+
+On the other computer (or in another installation), *📥 Import
+settings...* shows what will be added and asks for confirmation. Before
+importing, TabWon keeps a copy of the current settings in the
+*.backups_configuracoes* folder, in TabWon_configs. Queries and analyses
+that already exist are not repeated; if there is one with the same name
+and different content, the imported one gets a number at the end of its
+name. Preferences and recent searches are only replaced when the ones in
+the ZIP are newer. If the TabWin folder saved in the ZIP does not exist
+on this computer, the current folder is kept.
+
+Colors, language, icons and the TabWin folder take effect when TabWon is
+opened again; saved queries appear right away.
 
 
 === DEF editor and CNV editor
@@ -1332,7 +1413,10 @@ folders listed in line A of the DEFs in the TabWin folder:
      for example *⚡ Parquet (45%)*. The DBCs are not changed;
   j) During any operation, the *✖ Cancel* button appears next to the
      progress bar. When canceling, no partial file is left in the folder
-     and a destination file that already existed is not changed.
+     and a destination file that already existed is not changed;
+  k) When you close the Converter, the *Files* list on the selection
+     screen is updated with the DBCs created, renamed or deleted, and the
+     ones that were selected stay selected.
 
 Fast conversion uses *TabWonDBC.exe 2.2* (TabWon_configs folder).
 Without it, the conversion is done in Python, much slower.
@@ -1456,15 +1540,60 @@ window:
      log*;
   5) *Where to save and with what name* — enter the name and the folder.
      Files are named *01_name*, *02_name*, *03_name*… (or a single
-     *name.xlsx*, with the sheets *01_…*, *02_…*). The list below shows,
-     before running, each file or sheet, the query and the DBCs. If a file
-     already exists, TabWon asks before replacing it.
+     *name.xlsx*, with the sheets *01_Plan*, *02_Plan*, *03_Plan*…). The
+     list below shows, before running, each file or sheet, the query and
+     the DBCs. If a file already exists, TabWon asks before replacing it.
+
+In the single file, the *Index* sheet lists the *No.*, the *DBC* and the
+*Sheet* of each tabulation (the sheet name takes you to it). The
+*Comment* field (optional, up to 500 characters) appears at the top of the
+Index, as an explanation of the batch.
 
 Click *▶ Run*. The tabulations run without appearing on screen: a centered
 notice asks you to wait and lets you stop after the current tabulation. At
 the end, a summary shows what was saved and what had problems (for example,
-DEF or files not found), with the *📂 Open the folder* button, and the
-selection screen returns to how it was before opening the batch.
+DEF or files not found), with the *📄 Open the file* (when a single file is
+created) and *📂 Open the folder* buttons, and the selection screen returns
+to how it was before opening the batch.
+
+=== Instances
+
+The *New instance* button, on the right of the bar (next to *⬇
+Downloads*), opens another query apart in the same TabWon, without
+opening the program again and without closing the current one: each
+instance has its own selection, result, adjustments and charts. By
+default, up to 5 can be open; the number (1 to 9) is set in *Advanced
+settings → General*.
+
+With more than one open, the tabs *Instance 01*, *Instance 02*… appear (on
+narrow screens, just *01*, *02*…). Click a tab to go to that instance,
+which appears in the same place and size as the current window, and the
+*×* on the tab to close it: TabWon only asks whether to close that
+instance.
+
+When you close the window with more than one instance open, TabWon asks
+whether to *Close only* the current instance or *Close all*; with *Close
+all*, it also confirms whether you really want to close TabWon. Opening
+TabWon.exe again still opens a separate TabWon, with its own instances.
+
+=== Query in progress after an unexpected shutdown
+
+While you work, TabWon saves every few seconds, on your computer, where
+you were: the selection (DEF, row, column, selections and files) or, on
+the results screen, the query with the adjustments, charts and highlights.
+
+If TabWon is shut down without being closed normally (for example, by a
+power outage or an error), when you open it again the *Recovered query*
+notice asks whether you want to reopen where you left off. With *Yes,
+reopen*,
+TabWon goes back to where you were: to the selection, or it tabulates
+again and reapplies the adjustments and highlights. With *No*, it goes on
+normally. If several instances were tabulated or had a selection, all
+of them reopen, each in its own instance, including those that were
+behind another tab.
+
+When you close TabWon normally, nothing is kept and the notice does not
+appear.
 
 === Problem report
 
@@ -1474,6 +1603,9 @@ In *⚙ → Problem report*, TabWon creates a ZIP file with:
      and palette);
   b) The session event log;
   c) The current query (log).
+
+The event log also shows how long TabWon took to open (modules, window
+and total since start), which helps when opening is slow.
 
 Send the ZIP to whoever supports TabWon in your team. No table data is
 included.

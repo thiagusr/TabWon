@@ -1,6 +1,6 @@
 TabWon — Guia de Ajuda
 
-Versão: 1.00.5
+Versão: 1.00.6
 
 
 === Sobre este guia
@@ -74,7 +74,14 @@ A lista completa também está em *⚙ → Atalhos de teclado* (F1).
   i) *Ctrl + / Ctrl − / Ctrl+0* — zoom da tabela;
   j) *Ctrl+C* — copiar o trecho selecionado;  *Ctrl+A* — selecionar tudo;
   k) *Ctrl+Shift+C* — copiar o trecho selecionado com os títulos das
-     colunas.
+     colunas;
+  l) *Setas* — mover a célula selecionada (com *Shift*, aumentar a
+     seleção; com *Ctrl*, ir até a borda da tabela);
+  m) *Home / End* — ir para a primeira ou a última linha (com *Ctrl*,
+     para a primeira ou a última célula);
+  n) *Page Up / Page Down* — rolar uma tela para cima ou para baixo;
+  o) *Botão direito (ou segurar o clique) no nome da coluna* — destacar
+     a coluna ou remover o destaque.
 
 *Análises cruzadas*
 
@@ -442,10 +449,25 @@ direito → *📋 Copiar seleção*) copia só esse trecho como texto puro,
 com colunas separadas por tabulação, pronto para colar numa planilha.
 *Esc* desfaz a seleção.
 
+*Pelo teclado:* as *setas* movem a célula selecionada, *Shift + setas*
+aumentam a seleção e *Ctrl + setas* vão até a borda da tabela. *Home* e
+*End* vão para a primeira e a última linha (com *Ctrl*, para a primeira
+e a última célula), e *Page Up* e *Page Down* rolam uma tela. Sem célula
+selecionada, a primeira seta seleciona a primeira célula visível.
+
 *Copiar com os títulos:* *Ctrl+Shift+C* (ou o botão direito →
 *📋 Copiar seleção com títulos*) copia o trecho junto com os títulos das
 colunas, na primeira linha. Ordenar pelos títulos continua funcionando
 normalmente.
+
+*Destacar coluna:* clique com o botão direito no nome da coluna (ou
+segure o clique nele) e escolha *Destacar coluna*: o texto da coluna
+fica em outra cor (roxo, azul, verde…, ajustada ao modo escuro), e a
+letra da coluna, acima do nome, fica colorida. *Remover destaque*, no
+mesmo lugar, volta ao normal. As janelas que criam colunas (Funções,
+Estatística, Operações e Adicionar coluna) têm a opção *Destacar
+coluna*, desmarcada. O destaque entra no superlog e vai junto ao salvar
+em XLSX.
 
 
 === Como ler a tabela
@@ -656,7 +678,8 @@ direita, junto com as colunas e as opções de cada uma:
      montar. A opção "Colocar espaço entre valores" vem desmarcada.
 
 *Nomes repetidos* recebem 2, 3, 4... no fim. Todas as funções entram no
-superlog e podem ser desfeitas com Ctrl+Z.
+superlog e podem ser desfeitas com Ctrl+Z. Marque *Destacar coluna* para
+mostrar a coluna nova com o texto em outra cor.
 
 
 === Estatística (Ø)
@@ -682,7 +705,8 @@ credibilidade).
 
 === Buscar na tabela
 
-O botão *🔎* (Ctrl+F) abre a busca. Digite o texto e clique em *Próximo*
+O botão *🔎* (Ctrl+F) abre a busca, com duas abas: *Pesquisa* e
+*Condicional*. Na *Pesquisa*, digite o texto e clique em *Próximo*
 (ou F3): a célula encontrada fica *destacada em amarelo* e a tabela rola
 até ela na hora. O destaque acompanha a rolagem e some ao clicar nele.
 A busca só abre na tela de resultado.
@@ -699,6 +723,27 @@ Maiúsculas, minúsculas, acentos e pontos de milhar são ignorados (assim
 Depois de destacar, use *✖ Limpar destaques* ou *⬆ Subir destacados*
 (leva as linhas destacadas para o topo; clique de novo para levá-las ao
 fim).
+
+*Aba Condicional:* destaca células ou linhas pelo valor, como a
+formatação condicional do Excel:
+
+  a) *Coluna* — uma coluna, a 1ª coluna (a das categorias) ou todas as
+     colunas de valores;
+  b) *Condição* — é maior que, é maior ou igual a, é menor que, é menor
+     ou igual a, é igual a, é diferente de, está entre (dois valores,
+     incluindo os extremos) ou contém o texto;
+  c) *Valor* — números e datas como aparecem na tabela (1.234,5 · 10% ·
+     31/12/2026);
+  d) *Destacar* — só as células que atendem à condição ou a linha
+     inteira;
+  e) *Cor* — oito cores; no modo escuro, elas aparecem em tons escuros.
+
+Clique em *➕ Adicionar regra*. As regras ficam na lista, com a
+quantidade de células ou linhas destacadas, e a de baixo tem
+prioridade. Clique numa regra para ver os valores dela e use *✖ Remover
+regra* ou *🧹 Limpar todas*. A linha TOTAL não é destacada. *✖ Limpar
+destaques* e *⬆ Subir destacados* também valem para as regras, e as cores
+vão junto ao salvar em XLSX. As regras valem até a próxima tabulação.
 
 
 === Gráfico: tipos disponíveis
@@ -869,6 +914,11 @@ O botão "Salvar consulta" abre um modal onde você dá um *nome único*
   a) *Salvar seleção de DBC* — inclui os arquivos escolhidos no log;
   b) *Salvar Super Log* — inclui os ajustes e gráficos.
 
+*Descrição* (opcional, até 300 caracteres): explique para que serve a
+consulta. Ela aparece ao passar o mouse sobre a consulta nas listas
+(Consultas salvas, ⚙ Gerenciar e Consultas em lote) e, em itálico, no
+aviso de quantos arquivos a consulta exige.
+
 Consultas salvas ficam em *TabWon_configs/TabWon_logs.log*, na pasta do
 TabWin, e podem ser recarregadas pelo seletor "Consultas salvas".
 
@@ -899,15 +949,16 @@ O botão "⚙ Gerenciar" abre uma janela com todas as consultas salvas.
 Você pode:
 
   a) *Carregar* (ou *duplo clique* / Enter);
-  b) *✎ Editar* — muda o nome, o identificador e a privacidade (publicar
-     uma consulta privada ou torná-la privada);
+  b) *✎ Editar* — muda o nome, o identificador, a descrição e a
+     privacidade (publicar uma consulta privada ou torná-la privada);
   c) *👥 Compartilhar* — envia uma cópia de uma consulta privada para
      outro usuário;
   d) Excluir;
   e) *✎ Editar SQL* — abre uma consulta SQL no Consultor SQL.
 
-Abaixo da lista aparece se a consulta selecionada é pública ou privada e
-quem a criou.
+Abaixo da lista aparece se a consulta selecionada é pública ou privada,
+quem a criou e, em itálico, a descrição. Passe o mouse sobre uma consulta
+para ver a descrição dela.
 
 Cada consulta é marcada com *S ▶* (superlog), *L ▶* (log simples) ou
 *Q ▶* (consulta SQL, que executa e vai direto ao resultado). Os nomes
@@ -1205,8 +1256,11 @@ O modelo padrão da instalação e a lista de modelos ficam na seção
 *Shift + clique na ⚙* abre as definições globais, gravadas em
 *TabWon_configs.ini* e válidas para todos os usuários da instalação:
 
-  a) *Pasta do TabWin* — a pasta dos DEFs, CNVs, consultas salvas e
-     preferências dos usuários (veja a seção *Pasta do TabWin*);
+  a) *Geral* — a *pasta do TabWin*, com os DEFs, CNVs, consultas salvas
+     e preferências dos usuários (veja a seção *Pasta do TabWin*); quantas
+     *instâncias* podem ficar abertas ao mesmo tempo (padrão 5, de 1 a
+     9); e *Exportar* ou *Importar configurações* (veja a seção *Levar as
+     configurações para outro computador*);
   b) *Menu e consultas* — exibir ou ocultar no menu os editores de DEF e
      CNV, o Consultor SQL, o conversor, *Ver estrutura DBF* e *Análises
      cruzadas* (e permitir ou não pastas da rede nas análises, desativado
@@ -1231,6 +1285,33 @@ Clique em "💾 Salvar no INI" para gravar.
 O *TabWon_configs.ini* é criado pelo TabWon na primeira execução, se
 não existir: o instalador e o zip portátil não trazem esse arquivo, para
 não apagar os ajustes de quem só está atualizando.
+
+
+=== Levar as configurações para outro computador
+
+Em *Configurações avançadas → Geral*, o botão *📤 Exportar
+configurações...* grava num arquivo ZIP:
+
+  a) as configurações gerais (*TabWon_configs.ini*);
+  b) as consultas salvas, as consultas SQL e as análises salvas;
+  c) as preferências e as últimas pesquisas de cada usuário;
+  d) as cópias de segurança das consultas e as paletas de cores
+     criadas por você.
+
+Tabelas DBC, DBF e Parquet não entram no ZIP.
+
+No outro computador (ou em outra instalação), *📥 Importar
+configurações...* mostra o que vai entrar e pede confirmação. Antes de
+importar, o TabWon guarda uma cópia das configurações atuais na pasta
+*.backups_configuracoes*, em TabWon_configs. As consultas e análises
+que já existem não se repetem; se houver uma com o mesmo nome e conteúdo
+diferente, a importada ganha um número no fim do nome. As preferências
+e as últimas pesquisas só são trocadas quando as do ZIP são mais
+recentes. Se a pasta do TabWin gravada no ZIP não existir neste
+computador, a pasta atual é mantida.
+
+Cores, idioma, ícones e a pasta do TabWin passam a valer quando o
+TabWon for aberto de novo; as consultas salvas aparecem na hora.
 
 
 === Editor de DEF e editor de CNV
@@ -1329,7 +1410,10 @@ indicadas na linha A dos DEFs da pasta do TabWin:
      alterados;
   j) Durante qualquer operação, o botão *✖ Cancelar* aparece ao lado
      da barra de progresso. Ao cancelar, nenhum arquivo parcial fica na
-     pasta e o arquivo de destino que já existia não é alterado.
+     pasta e o arquivo de destino que já existia não é alterado;
+  k) Ao fechar o Conversor, a lista *Arquivos* da tela de seleção é
+     atualizada com os DBC criados, renomeados ou excluídos, e os que
+     estavam selecionados continuam selecionados.
 
 A conversão rápida usa o *TabWonDBC.exe 2.2* (pasta TabWon_configs). Sem
 ele, a conversão é feita em Python, bem mais lenta.
@@ -1453,15 +1537,61 @@ Em *⚙ → Consultas em lote* (Ctrl+Shift+L), siga os passos da janela:
      alinhadas, com o log*;
   5) *Onde salvar e com que nome* — informe o nome e a pasta. Os arquivos
      saem como *01_nome*, *02_nome*, *03_nome*… (ou um só *nome.xlsx*, com
-     as planilhas *01_…*, *02_…*). A lista embaixo mostra, antes de rodar,
-     cada arquivo ou planilha, a consulta e os DBC. Se algum arquivo já
-     existir, o TabWon pergunta antes de substituir.
+     as planilhas *01_Plan*, *02_Plan*, *03_Plan*…). A lista embaixo
+     mostra, antes de rodar, cada arquivo ou planilha, a consulta e os
+     DBC. Se algum arquivo já existir, o TabWon pergunta antes de
+     substituir.
+
+No arquivo único, a planilha *Índice* lista o *Nº*, os *DBC* e a
+*Planilha* de cada tabulação (o nome da planilha leva até ela). O campo
+*Comentário* (opcional, até 500 caracteres) aparece no alto do Índice,
+como uma explicação do lote.
 
 Clique em *▶ Rodar*. As tabulações rodam sem aparecer na tela: um aviso
 centralizado pede para aguardar e permite parar depois da tabulação atual.
 Ao final, um resumo mostra o que foi gravado e o que teve problema (por
-exemplo, DEF ou arquivos não encontrados), com o botão *📂 Abrir a pasta*,
-e a tela de seleção volta ao que era antes de abrir o lote.
+exemplo, DEF ou arquivos não encontrados), com os botões *📄 Abrir o
+arquivo* (quando sai um arquivo só) e *📂 Abrir a pasta*, e a tela de
+seleção volta ao que era antes de abrir o lote.
+
+=== Instâncias
+
+O botão *Nova instância*, à direita da barra (ao lado de *⬇ Baixados*),
+abre outra consulta à parte no mesmo TabWon, sem abrir o programa de
+novo e sem fechar a atual: cada instância tem a sua própria seleção,
+resultado, ajustes e gráficos. Por padrão, podem ficar abertas até 5; o
+número (de 1 a 9) é definido em *Configurações avançadas → Geral*.
+
+Com mais de uma aberta, aparecem as abas *Instância 01*, *Instância 02*…
+(em telas estreitas, só *01*, *02*…). Clique numa aba para ir para aquela
+instância, que aparece no mesmo lugar e tamanho da janela atual, e no
+*×* da aba para fechá-la: o TabWon pergunta só se deseja fechar aquela
+instância.
+
+Ao fechar a janela com mais de uma instância aberta, o TabWon pergunta se
+é para *Fechar só* a instância atual ou *Fechar todas*; em *Fechar
+todas*, ele ainda confirma se deseja realmente fechar o TabWon. Abrir o
+TabWon.exe de novo continua abrindo um TabWon separado, com as suas
+próprias instâncias.
+
+=== Consulta em andamento após um encerramento inesperado
+
+Enquanto você trabalha, o TabWon guarda a cada poucos segundos, no seu
+computador, onde estava: a seleção (DEF, linha, coluna, seleções e
+arquivos) ou, na tela de resultados, a consulta com os ajustes, os
+gráficos e os destaques.
+
+Se o TabWon for encerrado sem ser fechado normalmente (por exemplo, por
+falta de luz ou por um erro), ao abri-lo de novo aparece o aviso
+*Consulta recuperada*, que pergunta se deseja reabrir onde parou. Em *Sim,
+reabrir*, o TabWon volta para onde você estava: na seleção, ou tabula de
+novo e reaplica os ajustes e os destaques. Em *Não*, ele segue
+normalmente. Se havia várias instâncias tabuladas ou com uma seleção,
+todas reabrem, cada uma na sua própria instância, inclusive as que
+estavam atrás de outra aba.
+
+Quando você fecha o TabWon normalmente, nada fica guardado e o aviso não
+aparece.
 
 === Relatório de problema
 
@@ -1471,6 +1601,10 @@ Em *⚙ → Relatório de problema*, o TabWon gera um arquivo ZIP com:
      cor e paleta);
   b) O registro de eventos da sessão;
   c) A consulta atual (log).
+
+O registro de eventos traz também o tempo que o TabWon levou para abrir
+(módulos, janela e total desde o início), útil quando a abertura estiver
+lenta.
 
 Envie o ZIP para quem dá suporte ao TabWon na sua equipe. Nenhum dado
 das tabelas é incluído.

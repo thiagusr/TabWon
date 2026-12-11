@@ -16,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("TabWon")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Thiago Rodrigues - GNU GPL v3")]
 [assembly: AssemblyTrademark("TabWon")]
-[assembly: AssemblyVersion("1.0.5.0")]
-[assembly: AssemblyFileVersion("1.0.5.0")]
-[assembly: AssemblyInformationalVersion("1.00.5")]
+[assembly: AssemblyVersion("1.0.6.0")]
+[assembly: AssemblyFileVersion("1.0.6.0")]
+[assembly: AssemblyInformationalVersion("1.00.6")]
 [assembly: ComVisible(false)]
 
 namespace TabWonLoader
@@ -38,7 +38,7 @@ namespace TabWonLoader
     {
         const string Tabulador = "TabWon_tabulador.exe";
         const string VariavelEvento = "TABWON_LOADER_EVENTO";
-        const string Subtitulo = "Tabulador Código Aberto para dados SUS";
+        const string Subtitulo = "Tabulador de Código Aberto para os dados do SUS";
         const string Aviso = "A primeira abertura pode levar cerca de um minuto.";
         const string Iniciando = "Iniciando o TabWon...";
         const string Carregando = "Carregando as bibliotecas...";

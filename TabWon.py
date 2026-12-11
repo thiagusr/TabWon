@@ -1,3 +1,4 @@
+_T0_MODULO = __import__("time").time()
 import os
 import sys
 import re
@@ -20,14 +21,10 @@ import statistics
 import calendar as _calendar
 from tkinter import messagebox, ttk, filedialog, simpledialog, colorchooser
 from concurrent.futures import ThreadPoolExecutor
-import pandas as pd
 import importlib.util
 import unicodedata
 import time
 from datetime import timedelta, datetime, date
-from openpyxl import Workbook
-from openpyxl.styles import PatternFill, Font, Alignment
-from openpyxl.utils import get_column_letter
 
 try:
     from PIL import Image, ImageTk, ImageDraw, ImageFont
@@ -67,7 +64,59 @@ class _DuckDBSobDemanda:
 
 duckdb = _DuckDBSobDemanda()
 
-VERSAO = "1.00.5"
+
+def _importar_pandas():
+    import pandas as _modulo
+    globals()["pd"] = _modulo
+    return _modulo
+
+
+class _PandasSobDemanda:
+    def __getattr__(self, nome):
+        return getattr(_importar_pandas(), nome)
+
+
+pd = _PandasSobDemanda()
+
+
+def _importar_openpyxl():
+    from openpyxl import Workbook as _wb
+    from openpyxl.styles import PatternFill as _pf, Font as _ft, Alignment as _al
+    from openpyxl.utils import get_column_letter as _gcl
+    from openpyxl.worksheet.hyperlink import Hyperlink as _hl
+    reais = {"Workbook": _wb, "PatternFill": _pf, "Font": _ft, "Alignment": _al, "get_column_letter": _gcl,
+             "Hyperlink": _hl}
+    globals().update(reais)
+    return reais
+
+
+class _OpenpyxlSobDemanda:
+    def __init__(self, nome):
+        self._nome = nome
+
+    def __call__(self, *args, **kwargs):
+        return _importar_openpyxl()[self._nome](*args, **kwargs)
+
+    def __getattr__(self, attr):
+        return getattr(_importar_openpyxl()[self._nome], attr)
+
+
+Workbook = _OpenpyxlSobDemanda("Workbook")
+PatternFill = _OpenpyxlSobDemanda("PatternFill")
+Font = _OpenpyxlSobDemanda("Font")
+Alignment = _OpenpyxlSobDemanda("Alignment")
+get_column_letter = _OpenpyxlSobDemanda("get_column_letter")
+Hyperlink = _OpenpyxlSobDemanda("Hyperlink")
+
+
+def _pre_carregar_modulos():
+    t0 = time.time()
+    for funcao in (_importar_pandas, lambda: importlib.import_module("pyarrow.parquet"), _importar_openpyxl):
+        try: funcao()
+        except Exception as ex: _log(f"Pré-carga de módulos: {ex}")
+    _log(f"Módulos de dados carregados em segundo plano em {time.time() - t0:.1f} s.")
+
+VERSAO = "1.00.6"
 COR_FUNDO = "#F5F5F5"
 COR_SUPER_LOG = "#1565C0"
 COR_TRAVADO = "#ECECEC"
@@ -78,6 +127,8 @@ COR_INTERCALADA = "#E8E8E8"
 COR_ACCORDION_BG = "#EEF3F8"
 COR_ACCORDION_HEADER = "#DCE7F1"
 COR_AVISO = "#E65100"
+ALTURA_BUSCA_PESQUISA = 230
+COR_RECUPERACAO = "#2E7D32"
 
 PASTA_SCRIPT = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 PASTA_CONFIGS = os.path.join(PASTA_SCRIPT, "TabWon_configs")
@@ -135,7 +186,12 @@ try:
         CACHE_DIR = _pasta_cfg; _cache_personalizado = True
 except Exception:
     pass
-if not _cache_personalizado: _migrar_cache_antigo(os.path.join(PASTA_CONFIGS, ".cache_dbc"), CACHE_DIR)
+_MIGRACAO_PENDENTE = {"antigo": ""}
+if not _cache_personalizado:
+    _antigo_cache = os.path.join(PASTA_CONFIGS, ".cache_dbc")
+    if os.path.isdir(_antigo_cache):
+        if not os.path.exists(CACHE_DIR): _migrar_cache_antigo(_antigo_cache, CACHE_DIR)
+        else: _MIGRACAO_PENDENTE["antigo"] = _antigo_cache
 INDEX_CACHE = os.path.join(CACHE_DIR, "TabWon_Parquet.ini")
 INDEX_CACHE_ANTIGO = os.path.join(CACHE_DIR, "_index.json")
 SOBRE_FILE = os.path.join(PASTA_CONFIGS, "TabWon_sobre.txt")
@@ -274,6 +330,9 @@ pastatabwon = 0       # 1|0 permite salvar XLSX e CSV na pasta do TabWon e na pa
 [selecoes]
 multipla = 1          # 1|0 no filtro das seleções, textos separados pelo separador marcam vários itens de uma vez
 separador = ;         # caractere que separa os itens digitados ou colados (não use # nem espaço)
+
+[instancias]
+maximo = 5            # quantas instâncias podem ficar abertas ao mesmo tempo (1 a 9)
 """
 MODOS_COR = {"claro": "Claro", "escuro": "Escuro", "sistema": "Automático (conforme o sistema)"}
 MODOS_COR_NUM = {"claro": "1", "escuro": "0", "sistema": "2"}
@@ -1533,7 +1592,6 @@ TEXTOS_PT = {
     'TT_DESFAZER_CTRL_Z': 'Desfazer (Ctrl+Z)',
     'TT_REFAZER_CTRL_Y': 'Refazer (Ctrl+Y)',
     'BT_LIMPAR_DESTAQUES': '✖ Limpar destaques',
-    'TT_TIRA_AS_CORES_DAS_LINHAS': 'Tira as cores das linhas destacadas pela busca',
     'BT_SUBIR_DESTACADOS': '⬆ Subir destacados',
     'TT_LEVA_AS_LINHAS_DESTACADAS_PARA': 'Leva as linhas destacadas para o topo da tabela (clique de novo para levá-las para o fim)',
     'BT_VER_GRAFICOS': '📊 Ver gráficos',
@@ -2315,7 +2373,6 @@ TEXTOS_PT = {
     'TX_CRIADA_POR': '{1}   ·   Criada por: {2}',
     'TX_EDITAR_CONSULTA': 'Editar consulta',
     'TX_EDITAR_CONSULTA_2': '✎ Editar consulta',
-    'TX_NOME_IDENTIFICADOR_E_PRIVACIDADE': 'Nome, identificador e privacidade.',
     'TX_PRIVACIDADE_DA_CONSULTA': 'Privacidade da consulta.',
     'TX_MARCADO_A_CONSULTA_FICA_COM_O': 'Marcado: a consulta fica com o identificador Particular e só você a vê.\nDesmarcado: a consulta é publicada com o identificador escolhido\ne passa a aparecer para todos os usuários.',
     'TX_SO_QUEM_CRIOU_A_CONSULTA_PODE_TORNA': 'Só quem criou a consulta pode torná-la privada.',
@@ -2654,6 +2711,127 @@ TEXTOS_PT = {
     'TX_UNIOES': 'Uniões',
     'TX_UNIOES_ENTRE_AS_TABELAS': 'Uniões entre as tabelas',
     'TX_SEU_CODIGO_SQL_POSSUI_ERRO': 'Seu código SQL possui erro!',
+    'TX_DESCRICAO_OPCIONAL_ATE_CARACTERES': 'Descrição (opcional, até {1} caracteres)',
+    'TX_APARECE_AO_PASSAR_O_MOUSE_SOBRE_A': 'Aparece ao passar o mouse sobre a consulta nas listas de consultas salvas\ne, em itálico, no aviso de quantos arquivos ela exige.',
+    'TX_NOME_IDENTIFICADOR_DESCRICAO_E': 'Nome, identificador, descrição e privacidade.',
+    'TX_DESTACAR_COLUNA': 'Destacar coluna',
+    'TX_REMOVER_DESTAQUE': 'Remover destaque',
+    'TX_MOSTRA_O_TEXTO_DA_NOVA_COLUNA_EM': 'Mostra o texto da nova coluna em outra cor (roxo, azul…), também no Excel.\nDepois, clique com o botão direito no nome da coluna (ou segure o clique nele)\npara destacar ou remover o destaque.',
+    'TX_TIRA_AS_CORES_DAS_LINHAS_E_CELULAS': 'Tira as cores das linhas e células destacadas pela busca\ne pelas regras da aba Condicional',
+    'TX_PESQUISA': 'Pesquisa',
+    'TX_CONDICIONAL': 'Condicional',
+    'TX_DESTACAR': 'Destacar:',
+    'TX_COR': 'Cor:',
+    'TX_SO_AS_CELULAS_QUE_ATENDEM_A': 'Só as células que atendem à condição',
+    'TX_A_LINHA_INTEIRA': 'A linha inteira',
+    'TX_ADICIONAR_REGRA': 'Adicionar regra',
+    'TX_REGRAS_APLICADAS_A_DE_BAIXO_TEM': 'Regras aplicadas (a de baixo tem prioridade):',
+    'TX_REMOVER_REGRA': 'Remover regra',
+    'TX_LIMPAR_TODAS': 'Limpar todas',
+    'TX_NUMEROS_E_DATAS_COMO_APARECEM_NA': 'Números e datas como aparecem na tabela (1.234,5 · 10% · 31/12/2026). A linha TOTAL não é destacada.',
+    'TX_CONTEM_O_TEXTO': 'contém o texto',
+    'TX_AMARELO': 'Amarelo',
+    'TX_AZUL': 'Azul',
+    'TX_VERDE': 'Verde',
+    'TX_ROSA': 'Rosa',
+    'TX_LILAS': 'Lilás',
+    'TX_LARANJA': 'Laranja',
+    'TX_VERMELHO': 'Vermelho',
+    'TX_TURQUESA': 'Turquesa',
+    'TX_TODAS_AS_COLUNAS_DE_VALORES': '(todas as colunas de valores)',
+    'TX_1A_COLUNA': '(1ª coluna) {1}',
+    'TX_LINHA_INTEIRA': 'linha inteira',
+    'TX_CELULAS': 'células',
+    'TX_INFORME_OS_DOIS_VALORES': 'Informe os dois valores.',
+    'TX_PARA_ESTA_CONDICAO_INFORME_UM': 'Para esta condição, informe um número (ex.: 1.234,5) ou uma data (ex.: 31/12/2026).',
+    'TX_REGRA_APLICADA_LINHA_S_DESTACADA_S': 'Regra aplicada: {1} linha(s) destacada(s).',
+    'TX_REGRA_APLICADA_CELULA_S_DESTACADA_S': 'Regra aplicada: {1} célula(s) destacada(s).',
+    'TX_REGRA_APLICADA_MAS_NENHUM_VALOR': 'Regra aplicada, mas nenhum valor atende à condição agora.',
+    'TX_SELECIONE_UMA_REGRA_NA_LISTA': 'Selecione uma regra na lista.',
+    'TX_REGRA_REMOVIDA': 'Regra removida.',
+    'TX_TODAS_AS_REGRAS_FORAM_REMOVIDAS': 'Todas as regras foram removidas.',
+    'TX_SETAS': 'Setas',
+    'TX_MOVER_A_CELULA_SELECIONADA_COM': 'Mover a célula selecionada (com Shift, aumenta a seleção)',
+    'TX_CTRL_SETAS': 'Ctrl + setas',
+    'TX_IR_ATE_A_BORDA_DA_TABELA': 'Ir até a borda da tabela',
+    'TX_HOME_END': 'Home / End',
+    'TX_IR_PARA_A_PRIMEIRA_OU_A_ULTIMA': 'Ir para a primeira ou a última linha',
+    'TX_CTRL_HOME_CTRL_END': 'Ctrl+Home / Ctrl+End',
+    'TX_IR_PARA_A_PRIMEIRA_OU_A_ULTIMA_2': 'Ir para a primeira ou a última célula',
+    'TX_PAGE_UP_PAGE_DOWN': 'Page Up / Page Down',
+    'TX_ROLAR_UMA_TELA_PARA_CIMA_OU_PARA': 'Rolar uma tela para cima ou para baixo',
+    'TX_BOTAO_DIREITO_OU_SEGURAR_O_CLIQUE': 'Botão direito ou segurar o clique no nome da coluna',
+    'TX_DESTACAR_A_COLUNA_OU_REMOVER_O': 'Destacar a coluna ou remover o destaque',
+    'TX_NOV_LISTA_ARQUIVOS_CONVERSOR': 'Ao fechar o Conversor DBF ⟺ DBC, a lista de Arquivos da tela de seleção é atualizada sozinha com os DBC criados, renomeados ou excluídos, e os que estavam selecionados continuam selecionados.',
+    'TX_NOV_DESCRICAO_CONSULTAS': 'Consultas salvas com descrição (opcional, até 300 caracteres): ela aparece ao passar o mouse sobre a consulta nas listas (Consultas salvas, Gerenciar e Consultas em lote), abaixo da lista no Gerenciar e, em itálico, no aviso de quantos arquivos a consulta exige. A descrição é escrita ao salvar e pode ser alterada em Gerenciar → Editar.',
+    'TX_NOV_TECLADO_RESULTADOS': 'Tabela de resultados pelo teclado: as setas movem a célula selecionada (com Shift, aumentam a seleção; com Ctrl, vão até a borda), Home e End vão para a primeira e a última linha (com Ctrl, para a primeira e a última célula), e Page Up e Page Down rolam uma tela.',
+    'TX_NOV_BUSCA_CONDICIONAL': 'Buscar na tabela (Ctrl+F) com as abas Pesquisa e Condicional. Na Condicional, escolha a coluna (ou todas), a condição (maior, maior ou igual, menor, menor ou igual, igual, diferente, entre ou contém o texto), o valor e a cor, e se destaca só as células que atendem ou a linha inteira. As regras ficam numa lista, para remover uma a uma ou todas, e "Limpar destaques" e "Subir destacados" também valem para elas.',
+    'TX_NOV_DESTACAR_COLUNA': 'Destacar coluna: as janelas que criam colunas (Funções, Estatística, Operações e Adicionar coluna) têm a opção "Destacar coluna", desmarcada, que mostra o texto da coluna nova em outra cor (roxo, azul, verde…, também no modo escuro). Com o botão direito no nome da coluna, ou segurando o clique nele, dá para destacar ou remover o destaque; a letra da coluna fica colorida, e o destaque entra no superlog.',
+    'TX_NOV_DESTAQUES_XLSX': 'Ao salvar o resultado em XLSX, as cores dos destaques (linhas da busca, regras condicionais e colunas destacadas) vão junto.',
+    'TX_CONTINUACAO': '{1} (continuação)',
+    'TX_NOV_CONFIG_AVANCADAS_750': 'Configurações avançadas: a janela abre com 750 px de altura (em telas mais baixas, com a maior altura que cabe).',
+    'TX_NOV_ROBUSTEZ_VARIOS_USUARIOS': 'Mais robustez com vários usuários na mesma pasta da rede: o cache dos DBCs e o histórico SQL toleram acessos simultâneos.',
+    'TX_COMENTARIO_OPCIONAL_ATE_CARACTERES': 'Comentário (opcional, até {1} caracteres, vai para o Índice):',
+    'TX_UMA_EXPLICACAO_SOBRE_O_LOTE_QUE': 'Uma explicação sobre o lote, que aparece no alto da planilha Índice.\nVale para o formato XLSX com uma planilha para cada consulta, num só arquivo.',
+    'TX_ABRIR_O_ARQUIVO': 'Abrir o arquivo',
+    'TX_INSTANCIA': 'Instância {1}',
+    'TX_INSTANCIA_ATUAL': 'Instância atual',
+    'TX_IR_PARA_A': 'Ir para a {1}',
+    'TX_FECHAR_A': 'Fechar a {1}',
+    'TX_NOVA_INSTANCIA': 'Nova instância',
+    'TX_JA_HA_INSTANCIAS_ABERTAS_O_MAXIMO': 'Já há {1} instâncias abertas, o máximo.',
+    'TX_FECHAR_INSTANCIA': 'Fechar instância',
+    'TX_FECHAR_A_O_QUE_NAO_FOI_SALVO_NELA': 'Fechar a {1}? O que não foi salvo nela será perdido.',
+    'TX_NAO_FOI_POSSIVEL_ABRIR_OUTRA': 'Não foi possível abrir outra instância do TabWon.',
+    'TX_HA_INSTANCIAS_DO_TABWON_ABERTAS': 'Há {1} instâncias do TabWon abertas.',
+    'TX_FECHAR_SO_A': 'Fechar só a {1}',
+    'TX_FECHAR_TODAS': 'Fechar todas',
+    'TX_DESEJA_REABRIR_ONDE_PAROU': 'Deseja reabrir onde parou?',
+    'TX_SIM_REABRIR': 'Sim, reabrir',
+    'TX_NAO_FOI_POSSIVEL_REABRIR_A_CONSULTA': 'Não foi possível reabrir a consulta (o DEF ou os arquivos não foram encontrados).',
+    'TX_A_SELECAO_FOI_REABERTA_MAS_NAO_FOI': 'A seleção foi reaberta, mas não foi possível tabular de novo:',
+    'TX_NOV_LISTA_CONSULTAS_MAIOR': 'A lista de Consultas salvas abre 35 px mais larga e, quando há muitas consultas, 50 px mais alta; o campo Arquivo DEF ficou cerca de 20 px mais estreito.',
+    'TX_NOV_BUSCA_ANIMADA': 'Buscar na tabela abre com 230 px de altura na aba Pesquisa (o botão Próximo fica ao lado do campo Buscar e o botão Fechar fica sempre visível) e cresce com uma animação suave ao clicar em Condicional (e diminui ao voltar).',
+    'TX_NOV_ROLAGEM_DESTAQUES': 'As colunas e células destacadas acompanham a rolagem da tabela sem atraso em relação às outras linhas.',
+    'TX_NOV_BARRA_RESULTADO': 'A barra de ferramentas da tela de resultados tem a mesma altura da barra da tela de seleção, e Exportar, Operações e Formatar não estão mais em negrito.',
+    'TX_NOV_RECUPERACAO': 'Se o TabWon for encerrado sem ser fechado normalmente (falta de luz, por exemplo), ao abri-lo de novo aparece o aviso Consulta recuperada, que oferece reabrir onde parou: todas as instâncias que estavam tabuladas ou com uma seleção voltam, cada uma na sua instância, inclusive as que estavam atrás de outra aba, com os ajustes, gráficos e destaques. Ao fechar normalmente, o aviso não aparece.',
+    'TX_NOV_INSTANCIAS': 'Instâncias: o botão Nova instância, ao lado de Baixados, abre outra consulta à parte no mesmo TabWon, sem abrir o programa de novo e sem fechar a atual (até 5 por padrão, de 1 a 9 nas Configurações avançadas). As abas Instância 01, Instância 02…, da mesma altura dos outros botões, trocam de uma para outra no mesmo lugar e tamanho, e o × de cada aba pergunta só se deseja fechar aquela instância. Ao fechar a janela, o TabWon pergunta se fecha só a instância atual ou todas, e em Fechar todas confirma antes.',
+    'TX_NOV_LOTE_PLANILHA_UNICA': 'Consultas em lote, com uma planilha para cada consulta num só arquivo: as planilhas se chamam 01_Plan, 02_Plan…, o Índice tem só Nº, DBC e Planilha (com link para cada planilha), há um Comentário opcional de até 500 caracteres que aparece no alto do Índice, e o resumo final oferece abrir o arquivo.',
+    'TX_NOV_LOTE_AVISO_DBC': 'Consultas em lote: o aviso de que a consulta exige um número exato de arquivos não aparece mais no meio do lote quando cada DBC vira uma tabulação.',
+    'TX_1_CONSULTA_S_MARCADA_S_SEM_DBC': '{1} consulta(s) marcada(s) sem DBC gravado: marque os DBC que elas devem usar.',
+    'TX_INSTANCIAS': 'Instâncias',
+    'TX_INSTANCIAS_ABERTAS_AO_MESMO_TEMPO': 'Instâncias abertas ao mesmo tempo (no máximo):',
+    'TX_DE_1_A_9_PADRAO_5_CADA_INSTANCIA_E': 'De 1 a 9 (padrão 5). Cada instância é uma consulta à parte, aberta pelo botão Nova instância, no mesmo TabWon.',
+    'TX_LEVAR_AS_CONFIGURACOES_PARA_OUTRO': 'Levar as configurações para outro computador',
+    'TX_EXPORTA_NUM_ARQUIVO_ZIP_AS': 'Exporta num arquivo ZIP as configurações, as consultas salvas, as análises salvas, as últimas pesquisas e as preferências dos usuários, para importar em outro computador ou em outra instalação do TabWon. Tabelas DBC, DBF e Parquet não entram.',
+    'TX_EXPORTAR_CONFIGURACOES': 'Exportar configurações...',
+    'TX_IMPORTAR_CONFIGURACOES': 'Importar configurações...',
+    'TX_EXPORTAR_CONFIGURACOES_2': 'Exportar configurações',
+    'TX_IMPORTAR_CONFIGURACOES_2': 'Importar configurações',
+    'TX_INSTANCIAS_INFORME_UM_NUMERO_DE_1_A': 'Instâncias: informe um número de 1 a 9.',
+    'TX_NAO_FOI_POSSIVEL_EXPORTAR': 'Não foi possível exportar:',
+    'TX_NAO_FOI_POSSIVEL_IMPORTAR': 'Não foi possível importar:',
+    'TX_CONFIGURACOES_EXPORTADAS_ARQUIVO_S': 'Configurações exportadas ({1} arquivo(s)):',
+    'TX_ESTE_ARQUIVO_NAO_E_UMA_EXPORTACAO': 'Este arquivo não é uma exportação de configurações do TabWon.',
+    'TX_EXPORTADO_EM_POR_TABWON': 'Exportado em {1} por {2} (TabWon {3}).',
+    'TX_ANTES_DE_IMPORTAR_O_TABWON_GUARDA': 'Antes de importar, o TabWon guarda uma cópia das configurações atuais.',
+    'TX_DESEJA_IMPORTAR': 'Deseja importar?',
+    'TX_A_COPIA_DAS_CONFIGURACOES': 'A cópia das configurações anteriores ficou em:',
+    'TX_CORES_IDIOMA_ICONES_E_A_PASTA_DO': 'Cores, idioma, ícones e a pasta do TabWin passam a valer quando o TabWon for aberto de novo.',
+    'TX_CONFIGURACOES_GERAIS_TABWON_CONFIGS': 'Configurações gerais (TabWon_configs.ini)',
+    'TX_CONSULTA_S_SALVA_S_NOVA_S_JA': '{1} consulta(s) salva(s) nova(s) ({2} já existia(m))',
+    'TX_CONSULTA_S_SQL_NOVA_S': '{1} consulta(s) SQL nova(s)',
+    'TX_ANALISE_S_SALVA_S_NOVA_S': '{1} análise(s) salva(s) nova(s)',
+    'TX_ARQUIVO_S_DE_PREFERENCIAS_E_ULTIMAS': '{1} arquivo(s) de preferências e últimas pesquisas dos usuários',
+    'TX_CONSULTA_RECUPERADA': 'Consulta recuperada',
+    'TX_O_TABWON_DETECTOU_QUE_NA_ULTIMA': 'O TabWon detectou que na última utilização ele foi encerrado inesperadamente.',
+    'TX_NOVA_INSTANCIA_ABRE_OUTRA_CONSULTA': 'Nova instância: abre outra consulta à parte, sem fechar esta (até {1})',
+    'TX_NOV_MIGRAR_CONFIGURACOES': 'Configurações avançadas → Geral: Exportar e Importar configurações num arquivo ZIP, para levar a outro computador ou outra instalação as configurações, as consultas salvas, as análises salvas, as últimas pesquisas e as preferências dos usuários (sem tabelas DBC, DBF ou Parquet). A importação junta as consultas e análises que ainda não existem e, antes, guarda uma cópia das configurações atuais.',
+    'TX_NOV_FRASE_ABERTURA': 'A tela de abertura mostra "Tabulador de Código Aberto para os dados do SUS".',
+    'TX_NOV_TEMPO_ABERTURA': 'O Relatório de problema traz o tempo de abertura do TabWon (módulos, janela e total desde o início) e o tempo de carga das bibliotecas de dados, para ajudar a encontrar lentidões.',
+    'TX_NOV_ABERTURA_RAPIDA': 'Abertura mais rápida: a janela aparece antes de carregar as bibliotecas de dados (pandas, pyarrow e openpyxl), que passam a carregar em segundo plano; os ícones são recortados sem decodificar a folha inteira; e a limpeza e a migração do cache Parquet saíram da abertura.',
+    'TX_NOV_TABULACAO_RAPIDA': 'Tabulação mais rápida: os códigos de linha, coluna e seleções são convertidos pelo CNV uma vez para cada valor distinto, e não registro por registro.',
+    'TX_NOV_TRAVAS_REDE': 'Pastas da rede sem permissão para excluir arquivos: uma trava antiga que não pode ser apagada não faz mais o TabWon esperar 15 segundos a cada gravação do índice do cache ou das consultas salvas.',
 }
 
 
@@ -3147,6 +3325,33 @@ def _definir_modelo_icones(modelo):
     _ICONES["modelo"] = modelo or ""
 
 
+class _FolhaPIL:
+    def __init__(self, caminho):
+        self.imagem = Image.open(caminho).convert("RGBA")
+        self.imagem.load()
+
+    def width(self): return self.imagem.width
+
+    def height(self): return self.imagem.height
+
+    def recortar(self, x, y, lado, altura=None):
+        return ImageTk.PhotoImage(self.imagem.crop((x, y, x + lado, y + (altura or lado))))
+
+
+def _abrir_folha_png(caminho):
+    if HAS_PIL:
+        try: return _FolhaPIL(caminho)
+        except Exception as ex: _log(f"Ícones (PIL) {caminho}: {ex}")
+    return tk.PhotoImage(file=caminho)
+
+
+def _recortar_folha(folha, x, y, lado):
+    if isinstance(folha, _FolhaPIL): return folha.recortar(x, y, lado)
+    img = tk.PhotoImage(width=lado, height=lado)
+    img.tk.call(img, "copy", folha, "-from", x, y, x + lado, y + lado, "-to", 0, 0)
+    return img
+
+
 def _folha_icones(modelo, escuro):
     k = (modelo.lower(), escuro)
     if k in _ICONES["folhas"]: return _ICONES["folhas"][k]
@@ -3154,7 +3359,7 @@ def _folha_icones(modelo, escuro):
     for m in (("escuro", "claro") if escuro else ("claro", "escuro")):
         cam = os.path.join(PASTA_ICONES, f"{modelo}_{m}.png")
         if os.path.exists(cam):
-            try: img = tk.PhotoImage(file=cam); break
+            try: img = _abrir_folha_png(cam); break
             except Exception as ex: _log(f"Ícones ilegíveis {cam}: {ex}")
     _ICONES["folhas"][k] = img
     return img
@@ -3178,8 +3383,7 @@ def _icone(nome, secao="A", modelo=None, escuro=None):
             desl = mult * linhas
             x, y = (i % ICONES_COLUNAS) * lado, (desl + i // ICONES_COLUNAS) * lado
             if lado > 0 and y + lado <= folha.height():
-                img = tk.PhotoImage(width=lado, height=lado)
-                img.tk.call(img, "copy", folha, "-from", x, y, x + lado, y + lado, "-to", 0, 0)
+                img = _recortar_folha(folha, x, y, lado)
         except Exception as ex:
             _log(f"Ícone {nome}: {ex}"); img = None
     _ICONES["imgs"][k] = img
@@ -3197,11 +3401,10 @@ def _icone_alerta(tipo):
         try:
             folha = _ICONES["folhas"].get((modelo.lower(), "alertas"))
             if folha is None:
-                folha = tk.PhotoImage(file=cam); _ICONES["folhas"][(modelo.lower(), "alertas")] = folha
+                folha = _abrir_folha_png(cam); _ICONES["folhas"][(modelo.lower(), "alertas")] = folha
             lado = folha.height(); i = ICONES_ALERTAS.index(tipo)
             if (i + 1) * lado <= folha.width():
-                img = tk.PhotoImage(width=lado, height=lado)
-                img.tk.call(img, "copy", folha, "-from", i * lado, 0, (i + 1) * lado, lado, "-to", 0, 0)
+                img = _recortar_folha(folha, i * lado, 0, lado)
         except Exception as ex:
             _log(f"Alerta {tipo}: {ex}"); img = None
     _ICONES["alertas"][k] = img
@@ -3731,10 +3934,16 @@ class _TravaConsultas:
                 finally: os.close(fd)
                 self.ok = True; return self
             except FileExistsError:
-                try:
-                    if time.time() - os.path.getmtime(self.trava) > 60:
+                if self.trava in _TRAVAS_PRESAS:
+                    self.ok = False; return self
+                try: vencida = time.time() - os.path.getmtime(self.trava) > 60
+                except Exception: vencida = False
+                if vencida:
+                    try:
                         os.remove(self.trava); continue
-                except Exception: pass
+                    except FileNotFoundError: continue
+                    except Exception:
+                        _TRAVAS_PRESAS.add(self.trava); self.ok = False; return self
                 if time.time() - t0 > self.espera:
                     raise RuntimeError("As consultas salvas estão sendo gravadas por outro usuário neste momento. "
                                        "Tente de novo em alguns segundos.")
@@ -3745,7 +3954,8 @@ class _TravaConsultas:
     def __exit__(self, *a):
         if self.ok:
             try: os.remove(self.trava)
-            except Exception: pass
+            except FileNotFoundError: pass
+            except Exception: _TRAVAS_PRESAS.add(self.trava)
         return False
 
 
@@ -3810,7 +4020,7 @@ def _colorir_lista_consultas(lb, entradas):
                 lb.itemconfig(k, background=((cor if _TEMA["identidade"] else _traduzir_cor("f", cor)) if cor else fundo),
                               foreground=txt, selectbackground=sel, selectforeground=sel_txt)
         except Exception: pass
-_CHAVES_META_CONSULTA = ("criador", "privado")
+_CHAVES_META_CONSULTA = ("criador", "privado", "descricao")
 
 
 def _mesmo_usuario(a, b):
@@ -3818,34 +4028,37 @@ def _mesmo_usuario(a, b):
 
 
 def _meta_consulta(bloco):
-    meta = {"nome": "", "criador": "", "privado": ""}
+    meta = {"nome": "", "criador": "", "privado": "", "descricao": ""}
     for i, l in enumerate(str(bloco or "").replace("\r\n", "\n").split("\n")):
         s = l.strip()
         if i == 0:
             m = re.match(r"identificacao:\s*(.*)$", s)
             if not m: return meta
             meta["nome"] = m.group(1).strip(); continue
-        m = re.match(r"(criador|privado):\s*(.*)$", s, re.I)
+        m = re.match(r"(criador|privado|descricao):\s*(.*)$", s, re.I)
         if not m: break
-        meta[m.group(1).lower()] = m.group(2).strip()
+        chave = m.group(1).lower()
+        meta[chave] = _desc_ler(m.group(2)) if chave == "descricao" else m.group(2).strip()
     return meta
 
 
 def _corpo_consulta(bloco):
     linhas = str(bloco or "").replace("\r\n", "\n").split("\n")
     i = 1 if linhas and linhas[0].strip().startswith("identificacao:") else 0
-    while i < len(linhas) and re.match(r"\s*(criador|privado):", linhas[i], re.I): i += 1
+    while i < len(linhas) and re.match(r"\s*(criador|privado|descricao):", linhas[i], re.I): i += 1
     return "\n".join(linhas[i:])
 
 
-def _cabecalho_consulta(nome, privado=False, criador=None, dono=None):
+def _cabecalho_consulta(nome, privado=False, criador=None, dono=None, descricao=""):
     criador = criador or _usuario_atual()
     cab = f"identificacao: {nome}\ncriador: {criador}\n"
     if privado: cab += f"privado: {dono or _usuario_atual()}\n"
+    desc = _desc_escapar(descricao)
+    if desc: cab += f"descricao: {desc}\n"
     return cab
 
 
-def _remontar_consulta(bloco, nome=None, privado=None, dono=None, criador=None):
+def _remontar_consulta(bloco, nome=None, privado=None, dono=None, criador=None, descricao=None):
     meta = _meta_consulta(bloco)
     nome = meta["nome"] if nome is None else nome
     criador = criador if criador is not None else meta["criador"]
@@ -3855,6 +4068,8 @@ def _remontar_consulta(bloco, nome=None, privado=None, dono=None, criador=None):
     cab = f"identificacao: {nome}\n"
     if criador: cab += f"criador: {criador}\n"
     if privado: cab += f"privado: {dono or meta['privado'] or _usuario_atual()}\n"
+    desc = _desc_escapar(meta["descricao"] if descricao is None else descricao)
+    if desc: cab += f"descricao: {desc}\n"
     return cab + _corpo_consulta(bloco).lstrip("\n")
 
 
@@ -3936,6 +4151,29 @@ def _excluir_itens_privados_usuario(usuario=None):
 
 
 HISTORICO_VERSOES = [
+    ("1.00.6", "10/12/2026", [
+        'Ao fechar o Conversor DBF ⟺ DBC, a lista de Arquivos da tela de seleção é atualizada sozinha com os DBC criados, renomeados ou excluídos, e os que estavam selecionados continuam selecionados.',
+        'Consultas salvas com descrição (opcional, até 300 caracteres): ela aparece ao passar o mouse sobre a consulta nas listas (Consultas salvas, Gerenciar e Consultas em lote), abaixo da lista no Gerenciar e, em itálico, no aviso de quantos arquivos a consulta exige. A descrição é escrita ao salvar e pode ser alterada em Gerenciar → Editar.',
+        'Tabela de resultados pelo teclado: as setas movem a célula selecionada (com Shift, aumentam a seleção; com Ctrl, vão até a borda), Home e End vão para a primeira e a última linha (com Ctrl, para a primeira e a última célula), e Page Up e Page Down rolam uma tela.',
+        'Buscar na tabela (Ctrl+F) com as abas Pesquisa e Condicional. Na Condicional, escolha a coluna (ou todas), a condição (maior, maior ou igual, menor, menor ou igual, igual, diferente, entre ou contém o texto), o valor e a cor, e se destaca só as células que atendem ou a linha inteira. As regras ficam numa lista, para remover uma a uma ou todas, e "Limpar destaques" e "Subir destacados" também valem para elas.',
+        'Destacar coluna: as janelas que criam colunas (Funções, Estatística, Operações e Adicionar coluna) têm a opção "Destacar coluna", desmarcada, que mostra o texto da coluna nova em outra cor (roxo, azul, verde…, também no modo escuro). Com o botão direito no nome da coluna, ou segurando o clique nele, dá para destacar ou remover o destaque; a letra da coluna fica colorida, e o destaque entra no superlog.',
+        'Ao salvar o resultado em XLSX, as cores dos destaques (linhas da busca, regras condicionais e colunas destacadas) vão junto.',
+        'Configurações avançadas: a janela abre com 750 px de altura (em telas mais baixas, com a maior altura que cabe).',
+        'A lista de Consultas salvas abre 35 px mais larga e, quando há muitas consultas, 50 px mais alta; o campo Arquivo DEF ficou cerca de 20 px mais estreito.',
+        'Buscar na tabela abre com 230 px de altura na aba Pesquisa (o botão Próximo fica ao lado do campo Buscar e o botão Fechar fica sempre visível) e cresce com uma animação suave ao clicar em Condicional (e diminui ao voltar).',
+        'As colunas e células destacadas acompanham a rolagem da tabela sem atraso em relação às outras linhas.',
+        'A barra de ferramentas da tela de resultados tem a mesma altura da barra da tela de seleção, e Exportar, Operações e Formatar não estão mais em negrito.',
+        'Se o TabWon for encerrado sem ser fechado normalmente (falta de luz, por exemplo), ao abri-lo de novo aparece o aviso Consulta recuperada, que oferece reabrir onde parou: todas as instâncias que estavam tabuladas ou com uma seleção voltam, cada uma na sua instância, inclusive as que estavam atrás de outra aba, com os ajustes, gráficos e destaques. Ao fechar normalmente, o aviso não aparece.',
+        'Instâncias: o botão Nova instância, ao lado de Baixados, abre outra consulta à parte no mesmo TabWon, sem abrir o programa de novo e sem fechar a atual (até 5 por padrão, de 1 a 9 nas Configurações avançadas). As abas Instância 01, Instância 02…, da mesma altura dos outros botões, trocam de uma para outra no mesmo lugar e tamanho, e o × de cada aba pergunta só se deseja fechar aquela instância. Ao fechar a janela, o TabWon pergunta se fecha só a instância atual ou todas, e em Fechar todas confirma antes.',
+        'Consultas em lote, com uma planilha para cada consulta num só arquivo: as planilhas se chamam 01_Plan, 02_Plan…, o Índice tem só Nº, DBC e Planilha (com link para cada planilha), há um Comentário opcional de até 500 caracteres que aparece no alto do Índice, e o resumo final oferece abrir o arquivo.',
+        'Consultas em lote: o aviso de que a consulta exige um número exato de arquivos não aparece mais no meio do lote quando cada DBC vira uma tabulação.',
+        'Configurações avançadas → Geral: Exportar e Importar configurações num arquivo ZIP, para levar a outro computador ou outra instalação as configurações, as consultas salvas, as análises salvas, as últimas pesquisas e as preferências dos usuários (sem tabelas DBC, DBF ou Parquet). A importação junta as consultas e análises que ainda não existem e, antes, guarda uma cópia das configurações atuais.',
+        'A tela de abertura mostra "Tabulador de Código Aberto para os dados do SUS".',
+        'O Relatório de problema traz o tempo de abertura do TabWon (módulos, janela e total desde o início) e o tempo de carga das bibliotecas de dados, para ajudar a encontrar lentidões.',
+        'Abertura mais rápida: a janela aparece antes de carregar as bibliotecas de dados (pandas, pyarrow e openpyxl), que passam a carregar em segundo plano; os ícones são recortados sem decodificar a folha inteira; e a limpeza e a migração do cache Parquet saíram da abertura.',
+        'Tabulação mais rápida: os códigos de linha, coluna e seleções são convertidos pelo CNV uma vez para cada valor distinto, e não registro por registro.',
+        'Pastas da rede sem permissão para excluir arquivos: uma trava antiga que não pode ser apagada não faz mais o TabWon esperar 15 segundos a cada gravação do índice do cache ou das consultas salvas.',
+    ]),
     ("1.00.5", "08/12/2026", [
         'Busca nos resultados (Ctrl+F): a célula encontrada fica destacada e visível na hora, também ao rolar a tabela, e a busca só abre na tela de resultados; com Destacar linhas, a linha encontrada já aparece com a cor do destaque.',
         'Na tabela de resultados, o duplo clique não abre mais uma célula editável, e Ctrl+Shift+C (ou o botão direito) copia a seleção com os títulos das colunas.',
@@ -4022,7 +4260,13 @@ ATALHOS_TECLADO = [
                                                                                           "restaurar a letra da tabela"),
                    ("Ctrl+C", "Copiar o trecho selecionado da tabela"),
                    ("Ctrl+Shift+C", "Copiar o trecho selecionado com os títulos das colunas"),
-                   ("Ctrl+A", "Selecionar a tabela inteira")]),
+                   ("Ctrl+A", "Selecionar a tabela inteira"),
+                   ("Setas", "Mover a célula selecionada (com Shift, aumenta a seleção)"),
+                   ("Ctrl + setas", "Ir até a borda da tabela"),
+                   ("Home / End", "Ir para a primeira ou a última linha"),
+                   ("Ctrl+Home / Ctrl+End", "Ir para a primeira ou a última célula"),
+                   ("Page Up / Page Down", "Rolar uma tela para cima ou para baixo"),
+                   ("Botão direito ou segurar o clique no nome da coluna", "Destacar a coluna ou remover o destaque")]),
     ("Análises cruzadas", [("F5", "Executar o SQL"), ("Arrastar um campo até outro", "Ligar as tabelas"),
                            ("Botão direito na ligação", "Mudar o tipo de junção ou excluir")]),
     ("Estrutura DBF", [("Ctrl+O", "Abrir DBF ou DBC")]),
@@ -4144,7 +4388,7 @@ def _ler_config_ini():
            "idioma": {"idiomas": list(_IDIOMAS_PADRAO), "idiomapadrao": IDIOMA_PADRAO},
            "icones": {"modelos": list(_MODELOS_ICONES_PADRAO), "modelopadrao": MODELO_ICONES_PADRAO},
            "pastas": {"tabwin": ""}, "exportacao": {"pastatabwon": False},
-           "selecoes": {"multipla": True, "separador": ";"}}
+           "selecoes": {"multipla": True, "separador": ";"}, "instancias": {"maximo": INSTANCIAS_PADRAO}}
     if not os.path.exists(CONFIG_INI):
         try:
             os.makedirs(PASTA_CONFIGS, exist_ok=True)
@@ -4183,11 +4427,15 @@ def _ler_config_ini():
     cfg["consultas"]["privado"] = bol("consultas", "privado", True)
     try: cfg["consultas"]["recentes"] = max(1, min(1000, int(float(cp.get("consultas", "recentes", fallback="100").strip() or 100))))
     except Exception: cfg["consultas"]["recentes"] = 100
+    try: cfg["instancias"]["maximo"] = max(1, min(MAX_INSTANCIAS, int(float(
+        cp.get("instancias", "maximo", fallback=str(INSTANCIAS_PADRAO)).strip() or INSTANCIAS_PADRAO))))
+    except Exception: cfg["instancias"]["maximo"] = INSTANCIAS_PADRAO
     cfg["analises"]["rede"] = bol("analises", "pastasrede", False)
     novas_ini = [("menu", "estruturadbf", "1", "1|0 exibe ou oculta no menu o item Ver estrutura DBF"),
                  ("menu", "analises", "1", "1|0 exibe ou oculta no menu as Análises cruzadas"),
                  ("consultas", "privado", "1", "1|0 permite salvar como privado (identificador Particular, visível só para quem criou)"),
                  ("consultas", "recentes", "100", "quantas últimas pesquisas guardar por usuário (1 a 1000)"),
+                 ("instancias", "maximo", str(INSTANCIAS_PADRAO), "quantas instâncias podem ficar abertas ao mesmo tempo (1 a 9)"),
                  ("analises", "pastasrede", "0", "1|0 permite usar pastas da rede nas Análises cruzadas (padrão 0 = só pastas deste computador)")]
     faltam_ini = [x for x in novas_ini if not cp.has_option(x[0], x[1])]
     rede_antiga = cp.has_option("analises", "rede")
@@ -4394,6 +4642,8 @@ def _ler_prefs_usuario():
 
 
 def _gravar_prefs_usuario(prefs):
+    for app_ in list(_INSTANCIAS["apps"]):
+        app_._prefs = prefs
     try:
         os.makedirs(PASTA_USUARIOS, exist_ok=True)
         _ocultar_pasta(PASTA_USUARIOS)
@@ -4491,6 +4741,141 @@ def _adicionar_tooltip(widget, texto):
     except Exception: pass
 
 
+class _DicaFlutuante:
+    def __init__(self, dono):
+        self.dono = dono; self.top = None; self.texto = None
+
+    def mostrar(self, texto, x, y, esquerda=None):
+        if not texto:
+            self.esconder(); return
+        if self.top is not None and self.texto == texto: return
+        self.esconder()
+        try:
+            t = tk.Toplevel(self.dono); t.withdraw(); t.wm_overrideredirect(True)
+            try: t.attributes("-topmost", True)
+            except Exception: pass
+            lab = tk.Label(t, background="#FFFDE7", relief="solid", borderwidth=1, font=("Arial", 9, "italic"),
+                           justify="left", padx=6, pady=3, wraplength=420)
+            lab.__dict__["_sem_traducao"] = True
+            lab.config(text=texto); lab.pack()
+            t.update_idletasks()
+            tw_, th_ = t.winfo_reqwidth(), t.winfo_reqheight()
+            sw, sh = t.winfo_screenwidth(), t.winfo_screenheight()
+            if x + tw_ > sw - 4: x = (esquerda - tw_ - 6) if esquerda is not None else sw - tw_ - 4
+            x = max(2, x); y = max(2, min(y, sh - th_ - 40))
+            t.wm_geometry(f"+{int(x)}+{int(y)}"); t.deiconify(); t.lift()
+            self.top = t; self.texto = texto
+        except Exception:
+            self.esconder()
+
+    def esconder(self):
+        if self.top is not None:
+            try: self.top.destroy()
+            except Exception: pass
+        self.top = None; self.texto = None
+
+
+def _dica_itens_lista(lb, texto_de):
+    dica = _DicaFlutuante(lb)
+    est = {"i": None}
+
+    def _mover(e):
+        try:
+            if not lb.size(): return
+            i = lb.nearest(e.y)
+            bb = lb.bbox(i)
+            if not bb or not (bb[1] <= e.y <= bb[1] + bb[3]): i = None
+        except Exception: return
+        if i == est["i"]: return
+        est["i"] = i
+        txt = texto_de(i) if i is not None else ""
+        if not txt:
+            dica.esconder(); return
+        try: dica.mostrar(txt, lb.winfo_rootx() + lb.winfo_width() + 6, e.y_root - 8, esquerda=lb.winfo_rootx())
+        except Exception: pass
+
+    def _sair(_=None):
+        est["i"] = None; dica.esconder()
+    try:
+        lb.bind("<Motion>", _mover, add="+"); lb.bind("<Leave>", _sair, add="+")
+        lb.bind("<ButtonPress>", _sair, add="+"); lb.bind("<Destroy>", _sair, add="+")
+    except Exception: pass
+    return dica
+
+
+LIMITE_DESCRICAO_CONSULTA = 300
+LIMITE_COMENTARIO_LOTE = 500
+
+
+def _desc_escapar(s):
+    s = str(s or "").replace("\r\n", "\n").replace("\r", "\n").strip()[:LIMITE_DESCRICAO_CONSULTA]
+    return s.replace("\\", "\\\\").replace("\n", "\\n")
+
+
+def _desc_ler(s):
+    return re.sub(r"\\(\\|n)", lambda m: "\n" if m.group(1) == "n" else "\\", str(s or "")).strip()
+
+
+OPS_CONDICIONAL = [("maior", "é maior que"), ("maior_igual", "é maior ou igual a"), ("menor", "é menor que"),
+                   ("menor_igual", "é menor ou igual a"), ("igual", "é igual a"), ("diferente", "é diferente de"),
+                   ("entre", "está entre"), ("contem", "contém o texto")]
+CORES_CONDICIONAL = [("#FFF59D", "Amarelo"), ("#B3E5FC", "Azul"), ("#C8E6C9", "Verde"), ("#F8BBD0", "Rosa"),
+                     ("#D1C4E9", "Lilás"), ("#FFE0B2", "Laranja"), ("#FFCDD2", "Vermelho"), ("#B2DFDB", "Turquesa")]
+CORES_DESTAQUE_COLUNA = ["#8E24AA", "#1565C0", "#00796B", "#AD1457", "#E65100", "#283593"]
+TECLAS_NAVEGACAO = (("<Up>", "cima"), ("<Down>", "baixo"), ("<Left>", "esquerda"), ("<Right>", "direita"),
+                    ("<Prior>", "pgcima"), ("<Next>", "pgbaixo"), ("<Home>", "inicio"), ("<End>", "fim"))
+
+
+def _cond_numero(texto):
+    t = str(texto if texto is not None else "").strip()
+    if not t: return None
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
+    if m:
+        try: return ("d", date(int(m.group(3)), int(m.group(2)), int(m.group(1))).toordinal())
+        except ValueError: return None
+    m = re.fullmatch(r"(\d{1,2})/(\d{4})", t)
+    if m:
+        try: return ("d", date(int(m.group(2)), int(m.group(1)), 1).toordinal())
+        except ValueError: return None
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)
+    if m:
+        try: return ("d", date(int(m.group(1)), int(m.group(2)), int(m.group(3))).toordinal())
+        except ValueError: return None
+    t = t.replace("R$", "").replace("%", "").replace("\u00a0", "").replace(" ", "")
+    neg = t.startswith("(") and t.endswith(")")
+    if neg: t = t[1:-1]
+    if not re.fullmatch(r"[-+]?[\d.,]+", t) or not re.search(r"\d", t): return None
+    if "," in t: t = t.replace(".", "").replace(",", ".")
+    elif t.count(".") == 1 and len(t.split(".")[1]) != 3: pass
+    else: t = t.replace(".", "")
+    try: v = float(t)
+    except ValueError: return None
+    return ("n", -v if neg else v)
+
+
+def _cond_casa(op, texto, v1, n1=None, n2=None):
+    texto = "" if texto is None else str(texto)
+    if not texto.strip(): return False
+    if op == "contem":
+        alvo = " ".join(_normalizar_texto(v1).split())
+        return bool(alvo) and alvo in " ".join(_normalizar_texto(texto).split())
+    a = _cond_numero(texto)
+    if op in ("igual", "diferente"):
+        if a is not None and n1 is not None and a[0] == n1[0]: igual = abs(a[1] - n1[1]) < 1e-9
+        else: igual = " ".join(_normalizar_texto(texto).split()) == " ".join(_normalizar_texto(v1).split())
+        return igual if op == "igual" else not igual
+    if a is None or n1 is None or a[0] != n1[0]: return False
+    if op == "maior": return a[1] > n1[1]
+    if op == "maior_igual": return a[1] >= n1[1]
+    if op == "menor": return a[1] < n1[1]
+    if op == "menor_igual": return a[1] <= n1[1]
+    if op == "entre":
+        if n2 is None or n2[0] != a[0]: return False
+        lo, hi = sorted((n1[1], n2[1]))
+        return lo <= a[1] <= hi
+    return False
+
+
 _MB_ORIGINAIS = {n: getattr(messagebox, n) for n in ("showinfo", "showwarning", "showerror", "askyesno",
                                                      "askokcancel", "askyesnocancel", "askretrycancel",
                                                      "askquestion")}
@@ -4504,19 +4889,20 @@ def _janela_mae(parent):
         try:
             raiz = _TEMA.get("root") or tk._default_root
             g = raiz.grab_current() if raiz is not None else None
-            cand = g or (raiz.focus_get() if raiz is not None else None) or raiz
+            cand = g or (raiz.focus_get() if raiz is not None else None) or _janela_ativa() or raiz
         except Exception:
-            cand = _TEMA.get("root") or tk._default_root
+            cand = _janela_ativa() or _TEMA.get("root") or tk._default_root
     try:
         cand = cand.winfo_toplevel()
         if not cand.winfo_exists() or not cand.winfo_viewable():
-            cand = _TEMA.get("root") or tk._default_root
+            cand = _janela_ativa() or _TEMA.get("root") or tk._default_root
     except Exception:
-        cand = _TEMA.get("root") or tk._default_root
+        cand = _janela_ativa() or _TEMA.get("root") or tk._default_root
     return cand
 
 
-def _dialogo(titulo, mensagem, botoes, icone="info", parent=None, padrao=0, cancelar=None, detalhe=None):
+def _dialogo(titulo, mensagem, botoes, icone="info", parent=None, padrao=0, cancelar=None, detalhe=None,
+            cor_titulo=None):
     pai = _janela_mae(parent)
     if pai is None:
         raise RuntimeError("sem janela")
@@ -4531,7 +4917,7 @@ def _dialogo(titulo, mensagem, botoes, icone="info", parent=None, padrao=0, canc
     except Exception: pass
     simb, cor = _MB_ICONES.get(icone, _MB_ICONES["info"])
     img_al = _icone_alerta(icone)
-    cor_cab = {"warning": "#E65100", "error": "#C62828"}.get(icone, COR_CABECALHO)
+    cor_cab = cor_titulo or {"warning": "#E65100", "error": "#C62828"}.get(icone, COR_CABECALHO)
     tk.Label(d, text=titulo or "TabWon", font=("Arial", 11, "bold"), bg=cor_cab, fg="white", anchor="w",
              padx=12, pady=6).pack(fill="x")
     corpo = tk.Frame(d, bg=COR_FUNDO, padx=18, pady=14); corpo.pack(fill="both", expand=True)
@@ -4997,10 +5383,11 @@ def _hash_rapido(caminho, chunk=1024 * 1024):
     except Exception: return None
 
 
-def _limpar_orfaos():
+def _limpar_orfaos(espera=15.0):
     import shutil
     agora = time.time()
-    with _CACHE_LOCK, _TravaArquivo(_TRAVA_INDEX):
+    with _CACHE_LOCK, _TravaArquivo(_TRAVA_INDEX, espera=espera) as trava:
+        if not trava.obtida and espera <= 0: return
         index = _carregar_index()
         validos = set(v.get("arquivo") for v in index.values())
         for arquivo in os.listdir(CACHE_DIR):
@@ -6027,7 +6414,29 @@ def _cnv_rotulos_dos_codigos(spec, codigos):
     return rot
 
 
+def _por_valores_unicos(serie, funcao, minimo=4096):
+    n = len(serie)
+    if n < minimo: return funcao(serie)
+    try:
+        codigos, unicos = serie.factorize(use_na_sentinel=False)
+        k = len(unicos)
+        if k == 0 or k * 4 > n: return funcao(serie)
+        import numpy as _np
+        _vals, primeiros = _np.unique(codigos, return_index=True)
+        if len(primeiros) != k: return funcao(serie)
+        convertida = funcao(serie.iloc[primeiros].reset_index(drop=True))
+        if len(convertida) != k: return funcao(serie)
+        resultado = convertida.take(codigos)
+        return pd.Series(resultado.array, index=serie.index, name=convertida.name)
+    except Exception:
+        return funcao(serie)
+
+
 def _normalizar_codigos(serie, n_chars, pos=1):
+    return _por_valores_unicos(serie, lambda s_: _normalizar_codigos_direto(s_, n_chars, pos))
+
+
+def _normalizar_codigos_direto(serie, n_chars, pos=1):
     s = serie.astype(str)
     if pos and pos > 1: s = s.str.slice(pos - 1)
     s = s.str.strip().str.replace(r'\.0$', '', regex=True)
@@ -6273,6 +6682,12 @@ def _montar_continuacoes(df, mapa):
 
 
 def _converter_serie(serie, item):
+    pos = item.get("pos", 1) or 1
+    if not item.get("cnv") and pos <= 1: return serie
+    return _por_valores_unicos(serie, lambda s_: _converter_serie_direto(s_, item))
+
+
+def _converter_serie_direto(serie, item):
     pos = item.get("pos", 1) or 1
     if item.get("cnv"): return aplicar_cnv(serie, item["cnv"], pos)
     if pos > 1: return serie.astype(str).str.slice(pos - 1).str.strip()
@@ -7461,7 +7876,7 @@ def _separar_nome_consulta(completo):
 
 
 def _campos_nome_consulta(pai, inicial="", fonte=("Arial", 11), privado=False, permitir_privado=None,
-                          editar_nome=True, travar_privado=False, dica_privado=""):
+                          editar_nome=True, travar_privado=False, dica_privado="", descricao=None):
     f = tk.Frame(pai, bg=COR_FUNDO)
     idents = [i_ for i_ in _ORG["identificadores"] if _normalizar_texto(i_) != _normalizar_texto(IDENT_PARTICULAR)]
     if permitir_privado is None: permitir_privado = bool(_ORG.get("privado", True))
@@ -7490,15 +7905,35 @@ def _campos_nome_consulta(pai, inicial="", fonte=("Arial", 11), privado=False, p
     e.grid(row=1, column=col, sticky="w", ipady=3)
     if not editar_nome: e.config(state="disabled")
     linha_prev = 2
+    txt_desc = None
+    if descricao is not None:
+        tk.Label(f, text=f"Descrição (opcional, até {LIMITE_DESCRICAO_CONSULTA} caracteres)",
+                 font=(fonte[0], max(9, fonte[1] - 1), "bold"), bg=COR_FUNDO).grid(row=2, column=0, columnspan=2,
+                                                                                 sticky="w", pady=(8, 0))
+        txt_desc = tk.Text(f, height=3, width=58, font=(fonte[0], max(9, fonte[1] - 1)), wrap="word", bd=2,
+                           relief="solid", undo=True)
+        txt_desc.grid(row=3, column=0, columnspan=2, sticky="we")
+        txt_desc.insert("1.0", str(descricao or "")[:LIMITE_DESCRICAO_CONSULTA])
+        _adicionar_tooltip(txt_desc, "Aparece ao passar o mouse sobre a consulta nas listas de consultas salvas\n"
+                                     "e, em itálico, no aviso de quantos arquivos ela exige.")
+
+        def _limitar_desc(_=None):
+            v = txt_desc.get("1.0", "end-1c")
+            if len(v) > LIMITE_DESCRICAO_CONSULTA:
+                txt_desc.delete(f"1.0+{LIMITE_DESCRICAO_CONSULTA}c", "end")
+        txt_desc.bind("<KeyRelease>", _limitar_desc, add="+"); txt_desc.bind("<<Paste>>", lambda e: txt_desc.after(1, _limitar_desc), add="+")
+        txt_desc.bind("<Tab>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
+        if not editar_nome: txt_desc.config(state="disabled")
+        linha_prev = 4
     if permitir_privado:
         ck = tk.Checkbutton(f, text="🔒 Salvar como privado (só você vê)", variable=var_priv, bg=COR_FUNDO,
                             activebackground=COR_FUNDO, font=(fonte[0], max(9, fonte[1] - 1)))
-        ck.grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ck.grid(row=linha_prev, column=0, columnspan=2, sticky="w", pady=(6, 0))
         _adicionar_tooltip(ck, dica_privado or "Privado: recebe o identificador Particular e só aparece para você.\n"
                                                "Depois, em Gerenciar consultas → Editar, você pode publicá-lo\n"
                                                "(escolhendo um identificador) ou compartilhar uma cópia com outro usuário.")
         if travar_privado: ck.config(state="disabled")
-        linha_prev = 3
+        linha_prev += 1
     prev = tk.Label(f, text="", font=(fonte[0], max(8, fonte[1] - 2)), bg=COR_FUNDO, fg="#555555")
     prev.grid(row=linha_prev, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
@@ -7522,24 +7957,26 @@ def _campos_nome_consulta(pai, inicial="", fonte=("Arial", 11), privado=False, p
     _alternar_priv(); _atualizar()
     f.obter = lambda: _montar_nome_consulta(_ident_efetivo(), var_nome.get())
     f.privado = lambda: bool(var_priv.get())
+    f.descricao = lambda: (txt_desc.get("1.0", "end-1c").strip()[:LIMITE_DESCRICAO_CONSULTA] if txt_desc is not None
+                           else "")
     f.var_privado = var_priv; f.var_ident = var_id; f.var_nome = var_nome
-    f.entrada = e
+    f.entrada = e; f.texto_descricao = txt_desc
     return f
 
 
-def _pedir_nome_consulta(pai, titulo, inicial="", retornar_privado=False):
-    res = {"v": None, "p": False}
+def _pedir_nome_consulta(pai, titulo, inicial="", retornar_privado=False, descricao=None):
+    res = {"v": None, "p": False, "d": ""}
     j = tk.Toplevel(pai, bg=COR_FUNDO); j.title(titulo); j.transient(pai)
     try: j.grab_set()
     except Exception: pass
     tk.Label(j, text=titulo, font=("Arial", 12, "bold"), bg=COR_FUNDO, fg="#1976D2").pack(anchor="w", padx=24, pady=(16, 8))
-    campos = _campos_nome_consulta(j, inicial)
+    campos = _campos_nome_consulta(j, inicial, descricao=descricao)
     campos.pack(anchor="w", padx=24)
     def ok(_=None):
         v = campos.obter()
         if not v:
             messagebox.showwarning(titulo, "Digite um nome.", parent=j); return
-        res["v"] = v; res["p"] = campos.privado(); j.destroy()
+        res["v"] = v; res["p"] = campos.privado(); res["d"] = campos.descricao(); j.destroy()
     campos.entrada.bind("<Return>", ok); j.bind("<Escape>", lambda _: j.destroy())
     fb = tk.Frame(j, bg=COR_FUNDO); fb.pack(pady=14)
     tk.Button(fb, text="Cancelar", command=j.destroy, bg="#9E9E9E", fg="white", font=("Arial", 10), width=12).pack(side="left", padx=6)
@@ -7548,6 +7985,7 @@ def _pedir_nome_consulta(pai, titulo, inicial="", retornar_privado=False):
     try: j.after_idle(lambda: (campos.entrada.focus_force(), campos.entrada.icursor(tk.END)))
     except Exception: pass
     j.wait_window()
+    if descricao is not None: return res["v"], res["p"], res["d"]
     if retornar_privado: return res["v"], res["p"]
     return res["v"]
 
@@ -8380,6 +8818,7 @@ def _unir_atos(*listas):
 
 
 _CACHE_LOCK = threading.RLock()
+_TRAVAS_PRESAS = set()
 _TRAVA_INDEX = os.path.join(CACHE_DIR, "tmp_index.lock")
 _SEM_JANELA = 0x08000000 if os.name == "nt" else 0
 _IDADE_ORFAO = 24 * 3600
@@ -8390,7 +8829,7 @@ _TRAVA_VENCIDA = 20 * 60
 class _TravaArquivo:
     def __init__(self, caminho, espera=15.0, vencida=60.0):
         self.caminho = caminho; self.espera = espera; self.vencida = vencida
-        self.minha = False
+        self.minha = False; self.obtida = False
 
     def tentar(self):
         for _ in range(2):
@@ -8401,11 +8840,15 @@ class _TravaArquivo:
                 self.minha = True
                 return True
             except FileExistsError:
+                try: vencida = time.time() - os.path.getmtime(self.caminho) > self.vencida
+                except Exception: return False
+                if not vencida: return False
                 try:
-                    if time.time() - os.path.getmtime(self.caminho) > self.vencida:
-                        os.remove(self.caminho); continue
-                except Exception: pass
-                return False
+                    os.remove(self.caminho); continue
+                except FileNotFoundError: continue
+                except Exception:
+                    _TRAVAS_PRESAS.add(self.caminho)
+                    return True
             except OSError:
                 return True
         return False
@@ -8413,15 +8856,17 @@ class _TravaArquivo:
     def liberar(self):
         if self.minha:
             try: os.remove(self.caminho)
-            except Exception: pass
+            except FileNotFoundError: pass
+            except Exception: _TRAVAS_PRESAS.add(self.caminho)
             self.minha = False
 
     def __enter__(self):
-        limite = time.time() + self.espera
+        limite = time.time() + (0 if self.caminho in _TRAVAS_PRESAS else self.espera)
         while not self.tentar():
             if time.time() > limite:
-                break
+                return self
             time.sleep(0.05)
+        self.obtida = True
         return self
 
     def __exit__(self, *a):
@@ -9184,8 +9629,17 @@ def _tam_legivel(n):
         n /= 1024.0
 
 
-try: _limpar_orfaos()
-except Exception: pass
+def _manutencao_cache():
+    try:
+        if _MIGRACAO_PENDENTE["antigo"]: _migrar_cache_antigo(_MIGRACAO_PENDENTE["antigo"], CACHE_DIR)
+    except Exception as ex: _log(f"Migração do cache: {ex}")
+    try: _limpar_orfaos(espera=0)
+    except Exception as ex: _log(f"Limpeza do cache: {ex}")
+
+
+def _tarefas_depois_de_abrir():
+    _pre_carregar_modulos()
+    _manutencao_cache()
 
 
 def _letra_coluna(n):
@@ -9870,24 +10324,35 @@ REF_GAUGE = {
 
 
 class TabWonApp:
-    def __init__(self, root):
+    def __init__(self, root, numero=None):
         self.root = root
-        _TEMA["root"] = root
-        self._cfg = _ler_config_ini()
+        t_ini = time.time()
+        _INSTANCIAS["apps"] = [a for a in _INSTANCIAS["apps"] if _app_viva(a)]
+        vivas = [a for a in _INSTANCIAS["apps"] if a.root is not root]
+        self._secundaria = bool(vivas)
+        self._numero_pedido = numero
+        _INSTANCIAS["apps"].append(self)
+        _INSTANCIAS["ativa"] = self
+        _TEMA["root"] = root._root()
         self._pasta_tabwin_inacessivel = ""
         self._pasta_tabwin_dispensada = False
-        _pasta_cfg_tw = self._cfg.get("pastas", {}).get("tabwin", "")
-        if _pasta_cfg_tw and not os.path.isdir(_caminho_pasta_tabwin(_pasta_cfg_tw)):
-            self._pasta_tabwin_inacessivel = _caminho_pasta_tabwin(_pasta_cfg_tw)
-            _definir_pasta_tabwin("")
+        if self._secundaria:
+            self._cfg = vivas[0]._cfg
+            self._prefs = vivas[0]._prefs
         else:
-            _definir_pasta_tabwin(_pasta_cfg_tw)
-        self._prefs = _ler_prefs_usuario()
-        _aplicar_cfg_org(self._cfg)
-        _definir_tema(self._prefs.get("paleta") or self._cfg["cores"]["corpadrao"],
-                      self._prefs.get("modo") or self._cfg["cores"]["modopadrao"])
-        _i18n_definir(_idioma_efetivo(self._cfg, self._prefs))
-        _definir_modelo_icones(_modelo_icones_efetivo(self._cfg, self._prefs))
+            self._cfg = _ler_config_ini()
+            _pasta_cfg_tw = self._cfg.get("pastas", {}).get("tabwin", "")
+            if _pasta_cfg_tw and not os.path.isdir(_caminho_pasta_tabwin(_pasta_cfg_tw)):
+                self._pasta_tabwin_inacessivel = _caminho_pasta_tabwin(_pasta_cfg_tw)
+                _definir_pasta_tabwin("")
+            else:
+                _definir_pasta_tabwin(_pasta_cfg_tw)
+            self._prefs = _ler_prefs_usuario()
+            _aplicar_cfg_org(self._cfg)
+            _definir_tema(self._prefs.get("paleta") or self._cfg["cores"]["corpadrao"],
+                          self._prefs.get("modo") or self._cfg["cores"]["modopadrao"])
+            _i18n_definir(_idioma_efetivo(self._cfg, self._prefs))
+            _definir_modelo_icones(_modelo_icones_efetivo(self._cfg, self._prefs))
         self._resultado_sql = None
         self.var_nao_class = tk.IntVar(value=0)
         self._zoom = int(self._prefs.get("zoom", 0) or 0)
@@ -9899,8 +10364,9 @@ class TabWonApp:
                 ico = os.path.join(getattr(sys, "_MEIPASS", PASTA_SCRIPT), "TabWon_configs", "TabWon_icos.ico")
             if os.path.exists(ico): self.root.iconbitmap(default=ico)
         except Exception: pass
-        try: self.root.state('zoomed')
-        except Exception: self.root.geometry("1200x900")
+        if not self._secundaria:
+            try: self.root.state('zoomed')
+            except Exception: self.root.geometry("1200x900")
         self.root.minsize(LARGURA_MIN, ALTURA_MIN)
         self._monitor_atual = None
         self._after_monitor = None
@@ -9959,6 +10425,7 @@ class TabWonApp:
         self.mostrar_total = True
         self.transposto = False; self._transp_backup = None
         self._destaques = []; self._destacados_subidos = False
+        self._condicionais = []; self._colunas_destacadas = {}
         self.cor_texto_conteudo = "#000000"
         self.intercalar_linhas = True
 
@@ -9992,19 +10459,27 @@ class TabWonApp:
             self.root.bind_all("<Control-z>", lambda e: self.desfazer())
             self.root.bind_all("<Control-y>", lambda e: self.refazer())
             self.root.bind_all("<Control-f>", lambda e: self.abrir_busca() if self._tela_resultado_ativa() else None)
+            for seq, ac in TECLAS_NAVEGACAO:
+                self.root.bind_all(seq, lambda e, a_=ac: self._tecla_resultado(e, a_), add="+")
         except Exception: pass
-        _aplicar_estilos_ttk(self.root)
+        if not self._secundaria:
+            _aplicar_estilos_ttk(self.root)
+            _ocultar_pasta(PASTA_USUARIOS)
         if not _TEMA["identidade"]: _retematizar(self.root)
-        _ocultar_pasta(PASTA_USUARIOS)
         self.setup_ui()
         self.carregar_defs()
         self.validar_botao_executar()
         self._atualizar_botao_tema()
         self.root.after(3600000, self._vigiar_tema_auto)
-        self.root.after(350, self._verificar_boas_vindas)
+        if not self._secundaria: self.root.after(350, self._verificar_boas_vindas)
         self._instalar_atalhos()
-        try: self.root.report_callback_exception = self._erro_callback
+        self._iniciar_sessao()
+        try: self._montar_barra_instancias(self.frame_top, self._btn_baixados, self.btn_menu_extra)
+        except Exception as ex: _log(f"barra de instâncias: {ex}")
+        try: self.root._root().report_callback_exception = self._erro_callback
         except Exception: pass
+        if self._secundaria:
+            _log(f"Instância {self._sessao['numero'] if self._sessao else '?'} aberta em {time.time() - t_ini:.1f} s.")
 
     def _atualizar_visual_dbcs(self):
         try:
@@ -10033,6 +10508,46 @@ class TabWonApp:
         except Exception:
             pass
 
+    def _recarregar_lista_dbcs(self):
+        try:
+            if not self.def_data or getattr(self, "lb_dbcs", None) is None or not self.lb_dbcs.winfo_exists(): return False
+        except Exception: return False
+        padroes = self.def_data.get("padroes_a")
+        if padroes is None: return False
+        pasta_def = self.def_data.get("pasta_def")
+        dbcs = set()
+        for c in padroes:
+            enc = _listar_arquivos_def(c, pasta_def)
+            if enc: dbcs.update(enc)
+            elif not any(ch in c for ch in "*?"): dbcs.add(c)
+        nova = sorted(dbcs, key=lambda x: os.path.basename(x).lower(), reverse=True)
+        atual = list(self.def_data.get("dbcs") or [])
+        if [os.path.normcase(x) for x in nova] == [os.path.normcase(x) for x in atual]: return False
+        chave = lambda x: os.path.normcase(os.path.abspath(x))
+        def _remapear(idxs):
+            nomes = {chave(atual[i]) for i in idxs or [] if 0 <= i < len(atual)}
+            return [k for k, d in enumerate(nova) if chave(d) in nomes]
+        try:
+            sel = _remapear(self.lb_dbcs.curselection())
+            estado = str(self.lb_dbcs.cget("state"))
+            if estado == "disabled": self.lb_dbcs.config(state="normal")
+            topo = self.lb_dbcs.yview()[0]
+            self.lb_dbcs.delete(0, tk.END)
+            self.def_data["dbcs"] = nova
+            for d in nova: self.lb_dbcs.insert(tk.END, os.path.basename(d))
+            for k in sel: self.lb_dbcs.selection_set(k)
+            self.lb_dbcs.yview_moveto(topo)
+            if estado == "disabled": self.lb_dbcs.config(state="disabled")
+            if self.estado_anterior and "dbcs_idx" in self.estado_anterior:
+                self.estado_anterior["dbcs_idx"] = _remapear(self.estado_anterior.get("dbcs_idx"))
+            if getattr(self, "_dbcs_sel_travadas", None):
+                self._dbcs_sel_travadas = _remapear(self._dbcs_sel_travadas)
+            self.validar_botao_executar(); self._atualizar_log_preview()
+            _log(f"Lista de arquivos atualizada: {len(atual)} → {len(nova)} arquivo(s).")
+            return True
+        except Exception as ex:
+            _log(f"_recarregar_lista_dbcs: {ex}"); return False
+
     def _dbcs_todos(self):
         if self._dbcs_modo_rigido: return
         try: self.lb_dbcs.selection_set(0, tk.END)
@@ -10059,7 +10574,432 @@ class TabWonApp:
             except Exception: n = 0
         return int(n)
 
+    def _iniciar_sessao(self):
+        self._sessao = None
+        try:
+            grupo = _grupo_processo()
+            usados = {a._sessao["numero"] for a in _INSTANCIAS["apps"]
+                      if a is not self and getattr(a, "_sessao", None)}
+            pedido = getattr(self, "_numero_pedido", None)
+            if pedido and pedido not in usados: numero = int(pedido)
+            else: numero = next((n for n in range(1, MAX_INSTANCIAS + 1) if n not in usados), 1)
+            ident = f"{grupo}_{numero:02d}"
+            _apagar_sessao(ident)
+            trava = _travar_arquivo(os.path.join(_pasta_sessoes(), ident + ".lock"))
+            self._sessao = {"grupo": grupo, "numero": numero, "ident": ident, "trava": trava,
+                            "json": os.path.join(_pasta_sessoes(), ident + ".json"), "ultimo": None,
+                            "membros": None, "encerrada": False}
+            self._barras_inst = []
+            self._gravar_sessao(forcar=True)
+            self.root.bind("<Destroy>", lambda e: self._encerrar_sessao() if e.widget is self.root else None, add="+")
+            self.root.after(3000, self._ciclo_sessao)
+            if not getattr(self, "_secundaria", False):
+                self.root.after(1200, self._verificar_recuperacao)
+        except Exception as ex:
+            _log(f"_iniciar_sessao: {ex}")
+
+    def _estado_para_sessao(self):
+        if getattr(self, "_lote", None) or getattr(self, "_resultado_sql", None) or getattr(self, "_recuperando", False):
+            return None
+        try:
+            if self._no_resultado() and self.log_texto:
+                txt = self.log_texto
+                m = re.search(r'\n?\[Estatísticas\].*', txt, re.DOTALL)
+                if m: txt = txt[:m.start()].rstrip()
+                if self.ajustes_log: txt += "\n\n[Ajustes]\n" + "\n".join(self.ajustes_log)
+                linhas_g = []
+                for g in self.graficos or []:
+                    try: linhas_g.append("Grafico=" + json.dumps(g.get("cfg", {}), ensure_ascii=False))
+                    except Exception: pass
+                if linhas_g: txt += "\n\n[Gráficos]\n" + "\n".join(linhas_g)
+                return {"tela": "resultado", "log": txt, "em_andamento": True,
+                        "condicionais": [dict(c) for c in (getattr(self, "_condicionais", None) or [])],
+                        "destaques": [{"termo": d["termo"], "cor": d["cor"], "linhas": sorted(d["linhas"])}
+                                      for d in (getattr(self, "_destaques", None) or [])]}
+            prev = getattr(self, "txt_log_preview", None)
+            if self.def_data and prev is not None and prev.winfo_exists():
+                txt = prev.get("1.0", "end-1c")
+                return {"tela": "selecao", "log": txt, "em_andamento": "[Opções]" in txt}
+        except Exception as ex:
+            _log(f"_estado_para_sessao: {ex}"); return None
+        return {"tela": "vazio", "em_andamento": False}
+
+    def _gravar_sessao(self, forcar=False):
+        s = getattr(self, "_sessao", None)
+        if not s or s.get("encerrada"): return
+        est = self._estado_para_sessao()
+        if est is None and not forcar: return
+        if est is None: est = s.get("ultimo_estado") or {"tela": "vazio", "em_andamento": False}
+        dados = {"versao": VERSAO, "pid": os.getpid(), "grupo": s["grupo"], "numero": s["numero"], "estado": est}
+        assinatura = json.dumps(dados, ensure_ascii=False, sort_keys=True)
+        if assinatura == s.get("ultimo") and not forcar: return
+        dados["atualizado"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            _gravar_json_sessao(s["json"], dados)
+            s["ultimo"] = assinatura; s["ultimo_estado"] = est
+        except Exception as ex: _log(f"_gravar_sessao: {ex}")
+
+    def _ciclo_sessao(self):
+        s = getattr(self, "_sessao", None)
+        if not s or s.get("encerrada"): return
+        try: self._gravar_sessao()
+        finally:
+            try: self.root.after(3000, self._ciclo_sessao)
+            except Exception: pass
+
+    def _encerrar_sessao(self):
+        s = getattr(self, "_sessao", None)
+        if not s or s.get("encerrada"): return
+        s["encerrada"] = True
+        _soltar_trava(s.get("trava")); s["trava"] = None
+        _apagar_sessao(s["ident"])
+
+    def _membros_instancias(self):
+        membros = []
+        for app in _INSTANCIAS["apps"]:
+            s = getattr(app, "_sessao", None)
+            if not s or s.get("encerrada"): continue
+            try:
+                if not app.root.winfo_exists(): continue
+            except Exception: continue
+            membros.append({"numero": s["numero"], "app": app})
+        return sorted(membros, key=lambda m: m["numero"])
+
+    def _rotulo_instancia(self, n, curto=False):
+        return f"{int(n):02d}" if curto else _t("Instância {1}").replace("{1}", f"{int(n):02d}")
+
+    def _montar_barra_instancias(self, pai, ref_baixados, ref_alt):
+        fr = tk.Frame(pai, bg=COR_FUNDO)
+        fr._refs = (ref_baixados, ref_alt); fr._curto = None
+        self.__dict__.setdefault("_barras_inst", []).append(fr)
+        self._posicionar_barra_instancias(fr)
+        self._preencher_barra_instancias(fr, self._membros_instancias())
+        pai.bind("<Configure>", lambda e, f=fr: self._reavaliar_barra_instancias(f), add="+")
+        return fr
+
+    def _barra_instancias_curta(self, fr, n):
+        try:
+            pai = fr.master
+            outros = sum(w.winfo_reqwidth() + 10 for w in pai.pack_slaves() if w is not fr)
+            return n * 118 + 50 > pai.winfo_width() - outros
+        except Exception: return n > 4
+
+    def _reavaliar_barra_instancias(self, fr):
+        try:
+            if not fr.winfo_exists(): return
+        except Exception: return
+        membros = self._membros_instancias()
+        if len(membros) < 2: return
+        if self._barra_instancias_curta(fr, len(membros)) != fr._curto:
+            self._preencher_barra_instancias(fr, membros)
+
+    def _posicionar_barra_instancias(self, fr):
+        try:
+            if not fr.winfo_exists(): return
+            ref_b, ref_a = fr._refs
+            ref = ref_b if (ref_b is not None and ref_b.winfo_exists() and ref_b.winfo_manager()) else ref_a
+            if ref is not None and ref.winfo_exists() and ref.winfo_manager():
+                fr.pack(side="right", padx=(6, 2), after=ref)
+            else: fr.pack(side="right", padx=(6, 2))
+        except Exception: pass
+
+    def _preencher_barra_instancias(self, fr, membros):
+        s = getattr(self, "_sessao", None)
+        for w in fr.winfo_children(): w.destroy()
+        if not s: return
+        limite = _limite_instancias(getattr(self, "_cfg", None))
+        b_n = tk.Button(fr, text="⧉", command=self._nova_instancia, bg="#E0E0E0", fg="#1976D2",
+                        font=("Arial", 12, "bold"), relief="raised", bd=1, activebackground="#D0D0D0",
+                        width=2, padx=2, pady=0, cursor="hand2")
+        _adicionar_tooltip(b_n, _t("Nova instância: abre outra consulta à parte, sem fechar esta (até {1})").replace(
+            "{1}", str(limite)))
+        _icone_em_botao(b_n, "novo")
+        try: alt = max(20, int(b_n.winfo_reqheight()))
+        except Exception: alt = 30
+        curto = self._barra_instancias_curta(fr, len(membros)) if len(membros) >= 2 else False
+        fr._curto = curto
+        if len(membros) >= 2:
+            for m in membros:
+                eu = m["numero"] == s["numero"]
+                fundo = "#1976D2" if eu else "#CFD8DC"; texto = "#FFFFFF" if eu else "#263238"
+                fundo_x = fundo; texto_x = "#FFFFFF" if eu else "#455A64"
+                aba = tk.Frame(fr, bg=fundo, bd=0, height=alt)
+                aba.pack(side="left", padx=1)
+                aba.pack_propagate(False)
+                b = tk.Button(aba, text=self._rotulo_instancia(m["numero"], curto), relief="flat", bd=0,
+                              bg=fundo, fg=texto, activebackground=("#1565C0" if eu else "#B0BEC5"),
+                              activeforeground=texto, font=("Arial", 9, "bold" if eu else "normal"),
+                              padx=(3 if curto else 6), pady=0, cursor="hand2",
+                              command=(lambda n=m["numero"]: self._ativar_instancia(n)))
+                b.pack(side="left", fill="y")
+                _adicionar_tooltip(b, (_t("Instância atual") if eu else _t("Ir para a {1}").replace(
+                    "{1}", self._rotulo_instancia(m["numero"]))))
+                x = tk.Label(aba, text="×", bg=fundo_x, fg=texto_x, font=("Arial", 11, "bold"), padx=4, cursor="hand2")
+                x.pack(side="left", fill="y")
+                x.bind("<Button-1>", lambda e, n=m["numero"]: self._fechar_instancia(n))
+                x.bind("<Enter>", lambda e, w_=x: w_.config(bg="#E53935", fg="#FFFFFF"))
+                x.bind("<Leave>", lambda e, w_=x, b_=fundo_x, t_=texto_x: w_.config(bg=b_, fg=t_))
+                _adicionar_tooltip(x, _t("Fechar a {1}").replace("{1}", self._rotulo_instancia(m["numero"])))
+                try: aba.configure(width=int(b.winfo_reqwidth()) + int(x.winfo_reqwidth()))
+                except Exception: aba.pack_propagate(True)
+        b_n.pack(side="left", padx=(4, 0))
+        if len(membros) >= limite: b_n.config(state="disabled")
+
+    def _atualizar_barras_instancias(self, forcar=False):
+        s = getattr(self, "_sessao", None)
+        if not s: return
+        membros = self._membros_instancias()
+        sig = tuple(m["numero"] for m in membros)
+        barras = [b for b in (getattr(self, "_barras_inst", None) or []) if b.winfo_exists()]
+        self._barras_inst = barras
+        if sig == s.get("membros") and not forcar: return
+        s["membros"] = sig
+        for fr in barras: self._preencher_barra_instancias(fr, membros)
+        try:
+            t = self.root.title()
+            if t.startswith("TabWon v") and "—" not in t:
+                base = f"TabWon v{VERSAO}"
+                self.root.title(base + (" · " + self._rotulo_instancia(s["numero"]) if len(membros) >= 2 or s["numero"] > 1
+                                        else ""))
+        except Exception: pass
+
+    def _nova_instancia(self):
+        s = getattr(self, "_sessao", None)
+        if not s: return None
+        limite = _limite_instancias(getattr(self, "_cfg", None))
+        membros = self._membros_instancias()
+        if len(membros) >= limite:
+            messagebox.showinfo("Nova instância", _t("Já há {1} instâncias abertas, o máximo.").replace(
+                "{1}", str(limite))); return None
+        usados = {m["numero"] for m in membros}
+        numero = next((n for n in range(1, MAX_INSTANCIAS + 1) if n not in usados), None)
+        if numero is None: return None
+        return self._abrir_instancia(numero)
+
+    def _abrir_instancia(self, numero, estado=None, mostrar=True):
+        jan = None
+        try:
+            self.root.config(cursor="watch"); self.root.update_idletasks()
+        except Exception: pass
+        try:
+            jan = _JanelaInstancia(self.root._root())
+            jan.withdraw()
+            nova = TabWonApp(jan, numero=numero)
+        except Exception as ex:
+            _log(f"Nova instância: {ex}")
+            try:
+                if jan is not None: jan.destroy()
+            except Exception: pass
+            messagebox.showerror("Nova instância", "Não foi possível abrir outra instância do TabWon.")
+            return None
+        finally:
+            try: self.root.config(cursor="")
+            except Exception: pass
+        if mostrar: _mostrar_instancia(nova, origem=self)
+        else:
+            try:
+                jan.geometry(self.root.geometry())
+            except Exception: pass
+        _atualizar_todas_barras()
+        if estado: nova.root.after(300, lambda: nova._restaurar_estado_sessao(estado))
+        return nova
+
+    def _app_da_instancia(self, numero):
+        for m in self._membros_instancias():
+            if m["numero"] == int(numero): return m["app"]
+        return None
+
+    def _ativar_instancia(self, numero):
+        alvo = self._app_da_instancia(numero)
+        if alvo is None or alvo is self: return
+        _mostrar_instancia(alvo, origem=self)
+
+    def _fechar_instancia(self, numero):
+        alvo = self._app_da_instancia(numero)
+        if alvo is None: return
+        rot = self._rotulo_instancia(numero)
+        if not messagebox.askyesno("Fechar instância", _t("Fechar a {1}? O que não foi salvo nela será perdido.").replace(
+                "{1}", rot), parent=self.root): return
+        alvo._fechar_sem_perguntar()
+
+    def _fechar_sem_perguntar(self):
+        try: self._encerrar_sessao()
+        except Exception: pass
+        outras = [a for a in _INSTANCIAS["apps"] if a is not self]
+        if outras and isinstance(self.root, _JanelaInstancia):
+            try: visivel = bool(self.root.winfo_viewable())
+            except Exception: visivel = False
+            if visivel or _INSTANCIAS.get("ativa") is self:
+                meu = (self._sessao or {}).get("numero", 0)
+                outras.sort(key=lambda a: (((a._sessao or {}).get("numero", 0) < meu), abs((a._sessao or {}).get("numero", 0) - meu)))
+                _mostrar_instancia(outras[0], origem=self)
+        _INSTANCIAS["apps"] = [a for a in _INSTANCIAS["apps"] if a is not self]
+        try: self.root.destroy()
+        except Exception: pass
+        _atualizar_todas_barras()
+
+    def _fechar_todas_instancias(self):
+        _INSTANCIAS["encerrando"] = True
+        for app in list(_INSTANCIAS["apps"]):
+            try: app._encerrar_sessao()
+            except Exception: pass
+        try: self.root._root().destroy()
+        except Exception: pass
+
+    def _verificar_recuperacao(self):
+        s = getattr(self, "_sessao", None)
+        if not s: return
+        orfas = []
+        limite = time.time() - 15 * 86400
+        pasta = _pasta_sessoes()
+        try:
+            for n in os.listdir(pasta):
+                if (n.startswith("recuperar_") and n.endswith(".json")) or n.endswith(".cmd"):
+                    cam = os.path.join(pasta, n)
+                    try:
+                        if os.path.getmtime(cam) < time.time() - 86400: os.remove(cam)
+                    except Exception: pass
+        except Exception: pass
+        for ses in _sessoes_do_disco():
+            if ses["grupo"] == s["grupo"] or _sessao_viva(ses["ident"]): continue
+            dados = _ler_json_sessao(ses["json"]) or {}
+            try: velha = os.path.getmtime(ses["json"]) < limite
+            except Exception: velha = True
+            if velha or not (dados.get("estado") or {}).get("em_andamento"):
+                _apagar_sessao(ses["ident"]); continue
+            orfas.append(ses)
+        if orfas: self._oferecer_recuperacao(orfas)
+
+    def _oferecer_recuperacao(self, orfas):
+        s = getattr(self, "_sessao", None)
+        if not s or not orfas: return
+        lista = []
+        for ses in orfas:
+            dados = _ler_json_sessao(ses["json"])
+            _apagar_sessao(ses["ident"])
+            if dados and (dados.get("estado") or {}).get("em_andamento"): lista.append(dados)
+        if not lista: return
+        lista.sort(key=lambda d: (int(d.get("numero") or 99), str(d.get("atualizado") or "")))
+        escolha = _dialogo("Consulta recuperada",
+                           "O TabWon detectou que na última utilização ele foi encerrado inesperadamente.\n\n"
+                           "Deseja reabrir onde parou?",
+                           [("↻ Sim, reabrir", "sim"), ("Não", "nao")], "question", None, 0, "nao",
+                           cor_titulo=COR_RECUPERACAO)
+        if escolha != "sim": return
+        primeiro, demais = lista[0], lista[1:]
+        vagas = max(0, _limite_instancias(getattr(self, "_cfg", None)) - len(self._membros_instancias()))
+        for dados in demais[:vagas]:
+            usados = {m["numero"] for m in self._membros_instancias()}
+            pedido = int(dados.get("numero") or 0)
+            n = pedido if 1 <= pedido <= MAX_INSTANCIAS and pedido not in usados else next(
+                (k for k in range(1, MAX_INSTANCIAS + 1) if k not in usados), None)
+            if n is None: break
+            self._abrir_instancia(n, estado=dados.get("estado") or {}, mostrar=False)
+        self._restaurar_estado_sessao(primeiro.get("estado") or {})
+
+    def _restaurar_estado_sessao(self, est):
+        texto = str(est.get("log") or "")
+        if "[Opções]" not in texto: return False
+        self._recuperando = True
+        try:
+            try: self._destravar_dbcs()
+            except Exception: pass
+            parsed = _parse_log_tabwin(texto)
+            atos = parsed.get("ajustes", [])
+            self._atos_log_origem = list(atos); self._ajustes_para_aplicar = list(atos)
+            self._modo_super_log_travado = bool(atos)
+            self._historico = []; self._pos_hist = -1
+            self._log_colado_pendente = texto
+            ok = self.aplicar_log(texto)
+            self._log_colado_pendente = None
+            if not ok:
+                self._ajustes_para_aplicar = []; self._atos_log_origem = []; self._modo_super_log_travado = False
+                messagebox.showwarning("Consulta recuperada",
+                                       "Não foi possível reabrir a consulta (o DEF ou os arquivos não foram encontrados).")
+                return False
+            self._atualizar_log_preview(force=True)
+        finally:
+            self._recuperando = False
+        if est.get("tela") == "resultado":
+            self._pos_recuperacao = {"condicionais": list(est.get("condicionais") or []),
+                                     "destaques": list(est.get("destaques") or []), "t0": time.time(), "iniciou": False}
+            self.root.after(300, self._executar_recuperacao)
+        return True
+
+    def _executar_recuperacao(self):
+        pos = getattr(self, "_pos_recuperacao", None)
+        if not pos: return
+        if not pos["iniciou"]:
+            pos["iniciou"] = True
+            try: pend = self.verificar_pendencias()
+            except Exception: pend = ["?"]
+            if pend:
+                self._pos_recuperacao = None
+                messagebox.showwarning("Consulta recuperada",
+                                       "A seleção foi reaberta, mas não foi possível tabular de novo:\n\n" + "\n".join(pend))
+                return
+            self.executar_tabulacao()
+            self.root.after(400, self._executar_recuperacao); return
+        if self._no_resultado():
+            self._pos_recuperacao = None
+            try:
+                self._condicionais = [dict(c) for c in pos["condicionais"] if isinstance(c, dict)]
+                self._destaques = [{"termo": d["termo"], "cor": d["cor"], "linhas": set(d["linhas"])}
+                                   for d in pos["destaques"] if isinstance(d, dict)]
+                if self._condicionais or self._destaques:
+                    self._render_resultado(); self._atualizar_botoes_destaque()
+            except Exception as ex: _log(f"_executar_recuperacao: {ex}")
+            return
+        try:
+            pp = getattr(self, "progress_panel", None)
+            rodando = pp is not None and pp.container.winfo_exists()
+        except Exception: rodando = False
+        if (not rodando and time.time() - pos["t0"] > 8) or time.time() - pos["t0"] > 1800:
+            self._pos_recuperacao = None; return
+        self.root.after(400, self._executar_recuperacao)
+
+    def _suspender_atalhos(self):
+        if isinstance(self.root, _JanelaInstancia):
+            salvos = {k: list(v) for k, v in self.root._atalhos.items()}
+            self.root._atalhos.clear()
+            return salvos
+        salvos = {}
+        for seq_ in self.root.bind_all():
+            if seq_ in ("<<PrevWindow>>", "<<NextWindow>>", "<Key-F10>", "<Alt-Key>"): continue
+            salvos[seq_] = self.root.tk.call("bind", "all", seq_)
+            self.root.tk.call("bind", "all", seq_, "")
+        return salvos
+
+    def _restaurar_atalhos(self, salvos):
+        if isinstance(self.root, _JanelaInstancia):
+            self.root._atalhos.clear()
+            for seq_, funcs in salvos.items():
+                self.root._atalhos[seq_] = list(funcs)
+                _instalar_despachante(self.root._root(), seq_)
+            return
+        for seq_ in list(self.root.bind_all()):
+            if seq_ not in salvos and seq_ not in ("<<PrevWindow>>", "<<NextWindow>>", "<Key-F10>", "<Alt-Key>"):
+                self.root.tk.call("bind", "all", seq_, "")
+        for seq_, scr in salvos.items(): self.root.tk.call("bind", "all", seq_, scr)
+
     def _confirmar_fechamento(self):
+        outras = []
+        s_ = getattr(self, "_sessao", None)
+        if s_:
+            try: outras = [m["numero"] for m in self._membros_instancias() if m["app"] is not self]
+            except Exception: outras = []
+        if outras:
+            rot = self._rotulo_instancia(s_["numero"])
+            escolha = _dialogo("Fechar TabWon", _t("Há {1} instâncias do TabWon abertas.").replace("{1}", str(len(outras) + 1)) +
+                               "\n\n" + _t("Se houver trabalho não salvo, ele será perdido."),
+                               [(_t("Fechar só a {1}").replace("{1}", rot), "esta"), ("Fechar todas", "todas"),
+                                ("Cancelar", "cancelar")], "question", None, 0, "cancelar")
+            if escolha == "esta": self._fechar_sem_perguntar()
+            elif escolha == "todas": self._perguntar_fechar_tabwon(self._fechar_todas_instancias)
+            return
+        self._perguntar_fechar_tabwon(self._fechar_sem_perguntar)
+
+    def _perguntar_fechar_tabwon(self, ao_confirmar):
         top = tk.Toplevel(self.root, bg="#FFFFFF")
         top.title("Fechar TabWon")
         top.transient(self.root); top.grab_set()
@@ -10072,7 +11012,7 @@ class TabWonApp:
         tk.Label(top, text="Se houver trabalho não salvo, ele será perdido.",
                  font=("Arial", 10), bg="#FFFFFF", fg="#777").pack(pady=(0, 6))
         fb = tk.Frame(top, bg="#FFFFFF"); fb.pack(pady=(10, 18), padx=20)
-        def _sim(): top.destroy(); self.root.destroy()
+        def _sim(): top.destroy(); ao_confirmar()
         def _nao(): top.destroy()
         tk.Button(fb, text="Não", command=_nao, bg="#9E9E9E", fg="white",
                   font=("Arial", 11, "bold"), width=14).pack(side="left", padx=8)
@@ -10121,6 +11061,7 @@ class TabWonApp:
             "coluna_total": getattr(self, "_coluna_total", None),
             "colunas_originais": list(getattr(self, "_colunas_originais", []) or []),
             "mostrar_coluna_total": bool(getattr(self, "mostrar_coluna_total", False)),
+            "colunas_destacadas": dict(getattr(self, "_colunas_destacadas", None) or {}),
         }
 
     def _registrar_snapshot_base(self):
@@ -10154,6 +11095,7 @@ class TabWonApp:
                 self._colunas_originais = list(snap.get("colunas_originais") or [])
                 self.mostrar_coluna_total = bool(snap.get("mostrar_coluna_total"))
             self._ordem_atual = snap.get("ordem")
+            if "colunas_destacadas" in snap: self._colunas_destacadas = dict(snap["colunas_destacadas"] or {})
             self.ajustes_log = list(snap.get("ajustes_log", []))
             self._atos_log_origem = list(snap.get("atos_origem", []))
             self._modo_super_log_travado = bool(self._atos_log_origem)
@@ -10327,6 +11269,7 @@ class TabWonApp:
             if verbo == "renomear primeira coluna": return self._ato_exec_renomear_primeira_coluna(kw)
             if verbo == "mostrar total": return self._ato_exec_mostrar_total(kw)
             if verbo == "mostrar coluna total": return self._ato_exec_mostrar_coluna_total(kw)
+            if verbo == "destacar coluna": return self._ato_exec_destacar_coluna(kw)
             return False
         except KeyError as ex:
             try:
@@ -10656,6 +11599,7 @@ class TabWonApp:
         if para in self.df_resultado.columns: return False
         self.df_resultado = self.df_resultado.rename(columns={de: para})
         if de in self.formatos_colunas: self.formatos_colunas[para] = self.formatos_colunas.pop(de)
+        self._mover_destaque_coluna(de, para)
         if getattr(self, "_colunas_originais", None):
             self._colunas_originais = [para if c == de else c for c in self._colunas_originais]
         if getattr(self, "_coluna_total", None) == de: self._coluna_total = para
@@ -10678,7 +11622,7 @@ class TabWonApp:
         nome = str(kw.get("coluna", "")).strip()
         if not nome or nome not in self.df_resultado.columns: return False
         self.df_resultado = self.df_resultado.drop(columns=[nome])
-        self.formatos_colunas.pop(nome, None)
+        self.formatos_colunas.pop(nome, None); self._soltar_destaque_coluna(nome)
         if nome == getattr(self, "_coluna_total", None): self.mostrar_coluna_total = False
         elif nome in (getattr(self, "_colunas_originais", None) or []):
             self._recalcular_coluna_total()
@@ -11074,12 +12018,12 @@ class TabWonApp:
         except Exception:
             return False
 
-    def _preparar_popdown(self, combo, cor_item):
+    def _preparar_popdown(self, combo, cor_item, extra_alt=0):
         valores = list(combo.cget("values") or ())
         try:
             alt = max(18, int(tkfont.nametofont("TkDefaultFont").metrics("linespace")) + 3)
-            livre = self.root.winfo_screenheight() - combo.winfo_rooty() - combo.winfo_height() - 70
-            combo.configure(height=max(10, min(len(valores), 45, livre // alt)))
+            livre = self.root.winfo_screenheight() - combo.winfo_rooty() - combo.winfo_height() - 70 + extra_alt
+            combo.configure(height=max(10, min(len(valores), 45 + extra_alt // alt, livre // alt)))
         except Exception: pass
 
         def _colorir():
@@ -11105,6 +12049,44 @@ class TabWonApp:
         def grupo(n): return (re.split(r"[\s_\-.]+", os.path.splitext(str(n))[0].strip()) or [""])[0].upper()
         grupos = sorted({grupo(x) for x in valores[1:]})
         return PALETA_PASTEL[grupos.index(grupo(v)) % len(PALETA_PASTEL)]
+
+    def _descricao_item_consulta(self, i):
+        entradas = getattr(self, "saved_logs_entries", None) or []
+        if i is None or i < 1 or i - 1 >= len(entradas): return ""
+        return entradas[i - 1].get("descricao", "") or ""
+
+    def _instalar_dica_popdown(self, combo, texto_de):
+        if combo.__dict__.get("_dica_popdown") is not None: return
+        try:
+            pd_ = str(combo.tk.eval(f"ttk::combobox::PopdownWindow {combo}"))
+            lb = pd_ + ".f.l"
+        except Exception: return
+        dica = _DicaFlutuante(combo)
+        est = {"i": None}
+
+        def _mover(y, x_raiz, y_raiz):
+            try: i = int(combo.tk.call(lb, "nearest", int(y)))
+            except Exception: return
+            if i == est["i"]: return
+            est["i"] = i
+            txt = texto_de(i)
+            if not txt:
+                dica.esconder(); return
+            try:
+                x0 = int(combo.tk.call("winfo", "rootx", pd_)); w0 = int(combo.tk.call("winfo", "width", pd_))
+                dica.mostrar(txt, x0 + w0 + 6, int(y_raiz) - 8, esquerda=x0)
+            except Exception: pass
+
+        def _sair(*_):
+            est["i"] = None; dica.esconder()
+        try:
+            c1 = combo.register(_mover); c2 = combo.register(_sair)
+            combo.tk.eval(f"bind {lb} <Motion> {{+{c1} %y %X %Y}}")
+            combo.tk.eval(f"bind {lb} <Leave> {{+{c2}}}")
+            combo.tk.eval(f"bind {pd_} <Unmap> {{+{c2}}}")
+            combo.bind("<<ComboboxSelected>>", lambda e: _sair(), add="+")
+        except Exception: return
+        combo.__dict__["_dica_popdown"] = dica
 
     def _cor_item_consulta(self, i, v, valores):
         if i == 0: return None
@@ -13079,8 +14061,10 @@ class TabWonApp:
 
         def _salvar_como_consulta():
             def _depois(usadas):
-                nome, priv = _pedir_nome_consulta(top, "Salvar como consulta", est.get("consulta_nome") or "",
-                                                  retornar_privado=True)
+                desc0 = next((x.get("descricao", "") for x in getattr(self, "saved_logs_entries", [])
+                              if _normalizar_texto(x["nome"]) == _normalizar_texto(est.get("consulta_nome") or "")), "")
+                nome, priv, desc = _pedir_nome_consulta(top, "Salvar como consulta", est.get("consulta_nome") or "",
+                                                        retornar_privado=True, descricao=desc0)
                 if not nome: return
                 sql = txt_sql.get("1.0", "end-1c").strip()
                 modelo = est.get("ultimo_modelo") if est.get("sql_modelo") and \
@@ -13091,11 +14075,12 @@ class TabWonApp:
                 try:
                     if k is not None:
                         if not messagebox.askyesno("Salvar como consulta", f"Já existe '{nome}'. Substituir?", parent=top): return
-                        entradas_[k]["texto"] = _cabecalho_consulta(nome, priv) + texto; entradas_[k]["nome"] = nome
+                        entradas_[k]["texto"] = _cabecalho_consulta(nome, priv, descricao=desc) + texto
+                        entradas_[k]["nome"] = nome; entradas_[k]["descricao"] = desc
                         entradas_[k]["sql"] = True; entradas_[k]["super"] = False
                         self._salvar_logs_arquivo()
                     else:
-                        _anexar_consultas(_cabecalho_consulta(nome, priv) + f"{texto}\n------\n")
+                        _anexar_consultas(_cabecalho_consulta(nome, priv, descricao=desc) + f"{texto}\n------\n")
                         self.carregar_logs_salvos()
                 except Exception as ex:
                     messagebox.showerror("Salvar como consulta", str(ex), parent=top); return
@@ -13160,7 +14145,8 @@ class TabWonApp:
             _listar_hist()
 
         def _gravar_consulta_salva(texto_log, nome_sugerido, avisos):
-            nome, priv = _pedir_nome_consulta(top, "Consulta salva", nome_sugerido, retornar_privado=True)
+            nome, priv, desc = _pedir_nome_consulta(top, "Consulta salva", nome_sugerido, retornar_privado=True,
+                                                    descricao="")
             if not nome: return False
             nome = nome.strip()
             existentes = {_normalizar_texto(x["nome"]) for x in getattr(self, "saved_logs_entries", [])}
@@ -13169,7 +14155,7 @@ class TabWonApp:
                 self.saved_logs_entries = [x for x in self.saved_logs_entries if _normalizar_texto(x["nome"]) != _normalizar_texto(nome)]
                 self._salvar_logs_arquivo()
             try:
-                _anexar_consultas(_cabecalho_consulta(nome, priv) + f"{texto_log}\n------\n")
+                _anexar_consultas(_cabecalho_consulta(nome, priv, descricao=desc) + f"{texto_log}\n------\n")
                 self.carregar_logs_salvos()
             except Exception as ex:
                 messagebox.showerror("Consulta salva", str(ex), parent=top); return False
@@ -13311,6 +14297,8 @@ class TabWonApp:
         except Exception: pass
         top = tk.Toplevel(self.root)
         self._janela_conversor = top
+        top.bind("<Destroy>", lambda e: self.root.after(80, self._recarregar_lista_dbcs) if e.widget is top else None,
+                 add="+")
         top.title("Conversor DBF ⟺ DBC"); top.configure(bg=COR_FUNDO)
         top.geometry("1200x680"); top.minsize(960, 540); top.transient(self.root)
         est = {"regras": {}, "mapa": {}, "ocupado": False, "cancelar": False, "fila": _queue.Queue(),
@@ -14593,11 +15581,7 @@ class TabWonApp:
         except Exception: pass
         titulo_ant = self.root.title()
         self.root.title(f"{titulo_ant} — Análises cruzadas")
-        atalhos_salvos = {}
-        for seq_ in self.root.bind_all():
-            if seq_ in ("<<PrevWindow>>", "<<NextWindow>>", "<Key-F10>", "<Alt-Key>"): continue
-            atalhos_salvos[seq_] = self.root.tk.call("bind", "all", seq_)
-            self.root.tk.call("bind", "all", seq_, "")
+        atalhos_salvos = self._suspender_atalhos()
         protocolo_ant = self.root.protocol("WM_DELETE_WINDOW")
         permite_rede = bool((self._cfg or {}).get("analises", {}).get("rede", False))
         pode_excluir = bool((self._cfg or {}).get("consultas", {}).get("excluir", True))
@@ -16253,11 +17237,7 @@ class TabWonApp:
 
         def _sair():
             est["fechar"] = True
-            try:
-                for seq_ in list(self.root.bind_all()):
-                    if seq_ not in atalhos_salvos and seq_ not in ("<<PrevWindow>>", "<<NextWindow>>", "<Key-F10>", "<Alt-Key>"):
-                        self.root.tk.call("bind", "all", seq_, "")
-                for seq_, scr in atalhos_salvos.items(): self.root.tk.call("bind", "all", seq_, scr)
+            try: self._restaurar_atalhos(atalhos_salvos)
             except Exception as ex_: _log(f"Análises cruzadas, atalhos: {ex_}")
             try:
                 if protocolo_ant: self.root.protocol("WM_DELETE_WINDOW", lambda: self.root.tk.call(protocolo_ant))
@@ -16384,7 +17364,7 @@ class TabWonApp:
                        self.btn_menu_extra.winfo_rooty() + self.btn_menu_extra.winfo_height())
         finally: m.grab_release()
 
-    def _aplicar_tema(self, arquivo=None, modo=None, salvar=False):
+    def _aplicar_tema(self, arquivo=None, modo=None, salvar=False, propagar=True):
         arquivo = arquivo or _TEMA["arquivo"]; modo = modo or _TEMA["modo"]
         _definir_tema(arquivo, modo)
         try: self.root.config(cursor="watch"); self.root.update_idletasks()
@@ -16403,6 +17383,11 @@ class TabWonApp:
             self._prefs = dict(self._prefs or {})
             self._prefs.update(paleta=_TEMA["arquivo"], modo=modo)
             _gravar_prefs_usuario(self._prefs)
+        if propagar:
+            for outra in [a for a in _INSTANCIAS["apps"] if a is not self]:
+                outra._prefs = self._prefs
+                try: outra._aplicar_tema(propagar=False)
+                except Exception as ex: _log(f"Tema da instância: {ex}")
 
     def _rerenderizar_tela(self):
         try:
@@ -16464,8 +17449,8 @@ class TabWonApp:
         if not itens: itens.append(("Padrão", PALETA_PADRAO))
         return itens
 
-    def _aplicar_idioma(self):
-        _i18n_definir(_idioma_efetivo(self._cfg, self._prefs))
+    def _aplicar_idioma(self, propagar=True):
+        if propagar: _i18n_definir(_idioma_efetivo(self._cfg, self._prefs))
         try: self.root.config(cursor="watch"); self.root.update_idletasks()
         except Exception: pass
         _retraduzir(self.root)
@@ -16476,6 +17461,11 @@ class TabWonApp:
         except Exception: pass
         try: self.root.config(cursor="")
         except Exception: pass
+        if propagar:
+            for outra in [a for a in _INSTANCIAS["apps"] if a is not self]:
+                outra._prefs = self._prefs
+                try: outra._aplicar_idioma(propagar=False)
+                except Exception as ex: _log(f"Idioma da instância: {ex}")
 
     def _montar_idioma_config(self, corpo, top):
         disp = _idiomas_disponiveis(self._cfg)
@@ -16762,6 +17752,8 @@ class TabWonApp:
                     if r is not None and r.winfo_exists() and r.winfo_manager(): b.pack(side="right", padx=(2, 2), after=r)
                     else: b.pack(side="right", padx=(2, 2))
                 elif not n and b.winfo_manager(): b.pack_forget()
+                for fr in (getattr(self, "_barras_inst", None) or []):
+                    if fr.winfo_exists() and fr._refs[0] is b: self._posicionar_barra_instancias(fr)
                 tip = getattr(self, tipn, None)
                 if tip is not None: tip.texto = f"Baixados: {n} arquivo(s) salvo(s) pelo TabWon"
             except Exception: pass
@@ -17177,7 +18169,10 @@ class TabWonApp:
 
     def _salvar_resultado_sql(self):
         r = getattr(self, "_resultado_sql", None) or {}
-        nome, priv = _pedir_nome_consulta(self.root, "Salvar consulta SQL", r.get("nome", ""), retornar_privado=True)
+        desc0 = next((e.get("descricao", "") for e in self.saved_logs_entries
+                      if _normalizar_texto(e["nome"]) == _normalizar_texto(r.get("nome", ""))), "")
+        nome, priv, desc = _pedir_nome_consulta(self.root, "Salvar consulta SQL", r.get("nome", ""),
+                                                retornar_privado=True, descricao=desc0)
         if not nome: return
         if self._nome_ja_existe(nome):
             if not messagebox.askyesno("Salvar consulta", f"Já existe '{nome}'. Substituir?"): return
@@ -17185,7 +18180,7 @@ class TabWonApp:
                                        if _normalizar_texto(e["nome"]) != _normalizar_texto(nome)]
             self._salvar_logs_arquivo()
         try:
-            _anexar_consultas(_cabecalho_consulta(nome, priv) + f"{self.log_texto}\n------\n")
+            _anexar_consultas(_cabecalho_consulta(nome, priv, descricao=desc) + f"{self.log_texto}\n------\n")
             self.carregar_logs_salvos()
             messagebox.showinfo("Salvar consulta", f"Consulta SQL '{nome}' salva.")
         except Exception as ex:
@@ -17545,17 +18540,23 @@ class TabWonApp:
         self.frame_top = tk.Frame(self.root, pady=5, padx=5, bg=COR_FUNDO)
         self.frame_top.pack(fill="x")
         tk.Label(self.frame_top, text="Arquivo DEF:", bg=COR_FUNDO).pack(side="left")
-        self.combo_def = ttk.Combobox(self.frame_top, state="readonly", width=35)
+        self.combo_def = ttk.Combobox(self.frame_top, state="readonly", width=32)
         self.combo_def.pack(side="left", padx=5)
         self.combo_def.bind("<<ComboboxSelected>>", self.on_def_selected)
         self.combo_def.configure(postcommand=lambda: self._preparar_popdown(self.combo_def, self._cor_item_def))
         tk.Label(self.frame_top, text="│", fg="#CCC", font=("Arial", 12), bg=COR_FUNDO).pack(side="left", padx=5)
         tk.Label(self.frame_top, text="Consultas salvas:", bg=COR_FUNDO).pack(side="left", padx=(10, 0))
         self.combo_logs_salvos = ttk.Combobox(self.frame_top, state="readonly", width=36)
+        try:
+            ttk.Style().configure("Consultas.TCombobox", postoffset=(0, 0, 35, 0))
+            self.combo_logs_salvos.configure(style="Consultas.TCombobox")
+        except Exception: pass
         self.combo_logs_salvos.pack(side="left", padx=5)
         self.combo_logs_salvos.bind("<<ComboboxSelected>>", self.on_log_salvo_selected)
-        self.combo_logs_salvos.configure(postcommand=lambda: self._preparar_popdown(self.combo_logs_salvos,
-                                                                                    self._cor_item_consulta))
+        self.combo_logs_salvos.configure(postcommand=lambda: (self._preparar_popdown(self.combo_logs_salvos,
+                                                                                     self._cor_item_consulta, 50),
+                                                              self._instalar_dica_popdown(self.combo_logs_salvos,
+                                                                                          self._descricao_item_consulta)))
         self.combo_logs_salvos['values'] = ["Selecione"]
         self.combo_logs_salvos.current(0)
         self.btn_gerenciar = tk.Button(self.frame_top, text="⚙ Gerenciar",
@@ -18733,7 +19734,8 @@ class TabWonApp:
                         super_log = (not eh_sql) and self._tem_ajustes_no_texto(bloco)
                         self.saved_logs_entries.append({'nome': nome, 'texto': bloco, 'super': super_log, 'sql': eh_sql,
                                                         '_orig': bloco, 'criador': meta["criador"],
-                                                        'privado': bool(meta["privado"])})
+                                                        'privado': bool(meta["privado"]),
+                                                        'descricao': meta.get("descricao", "")})
                         self._logs_orig_carregados.add(bloco)
             except Exception as e: print(f"Erro ao carregar logs: {e}")
         self.saved_logs_entries.sort(key=lambda e: _normalizar_texto(e['nome']))
@@ -18768,6 +19770,7 @@ class TabWonApp:
             self._atos_log_origem = list(atos)
             self._ajustes_para_aplicar = list(atos)
             self._modo_super_log_travado = bool(atos)
+            self._desc_consulta = {"atos": list(atos), "texto": entry.get("descricao", "") or ""}
             self._historico = []; self._pos_hist = -1
             self._log_colado_pendente = entry['texto']
             ok = self.aplicar_log(entry['texto'])
@@ -18854,29 +19857,60 @@ class TabWonApp:
         self._janela_atalhos = top
         tk.Label(top, text="⌨  Atalhos de teclado", font=("Arial", 13, "bold"), bg=COR_CABECALHO, fg="white",
                  anchor="w", padx=12, pady=8).pack(fill="x")
-        corpo = tk.Frame(top, bg=COR_FUNDO, padx=18, pady=10); corpo.pack(fill="both", expand=True)
+        area = tk.Frame(top, bg=COR_FUNDO); area.pack(fill="both", expand=True)
+        cv = tk.Canvas(area, bg=COR_FUNDO, highlightthickness=0, bd=0)
+        sb_at = tk.Scrollbar(area, orient="vertical", command=cv.yview); cv.configure(yscrollcommand=sb_at.set)
+        cv.pack(side="left", fill="both", expand=True)
+        corpo = tk.Frame(cv, bg=COR_FUNDO, padx=18, pady=10); cv.create_window(0, 0, window=corpo, anchor="nw")
         n_col = 3 if top.winfo_screenwidth() >= 1280 else 2
-        alturas = [0] * n_col; destino = [[] for _ in range(n_col)]
-        for i, (_g, itens) in sorted(enumerate(ATALHOS_TECLADO), key=lambda x: -(len(x[1][1]) + 1)):
-            k = min(range(n_col), key=lambda c: alturas[c])
-            destino[k].append(i); alturas[k] += len(itens) + 1
-        destino = sorted((sorted(d) for d in destino if d), key=lambda d: d[0])
-        for n, grupos in enumerate(destino):
+
+        def _peso(b):
+            if b[0] == "g": return 1.5
+            return 1 + (0.9 if len(str(b[1])) > 22 or len(str(b[2])) > 34 else 0)
+        blocos = []
+        for grupo, itens in ATALHOS_TECLADO:
+            blocos.append(("g", grupo)); blocos += [("i", t_, a_) for t_, a_ in itens]
+        alvo = sum(_peso(b) for b in blocos) / n_col
+        colunas = [[]]; atual = 0.0; grupo_atual = ""
+        for k_, b in enumerate(blocos):
+            p_ = _peso(b)
+            if b[0] == "g":
+                prox = _peso(blocos[k_ + 1]) if k_ + 1 < len(blocos) else 0
+                if atual > 0 and atual + p_ + prox > alvo + 0.5 and len(colunas) < n_col:
+                    colunas.append([]); atual = 0.0
+                grupo_atual = b[1]
+            elif atual + p_ > alvo + 0.5 and len(colunas) < n_col:
+                colunas.append([("g", grupo_atual, True)]); atual = 1.5
+            colunas[-1].append(b); atual += p_
+        for n, blocos_c in enumerate(colunas):
             if n:
                 tk.Frame(corpo, bg="#D5DCE6", width=1).grid(row=0, column=2 * n - 1, sticky="ns", padx=14)
             col = tk.Frame(corpo, bg=COR_FUNDO); col.grid(row=0, column=2 * n, sticky="nw")
             r = 0
-            for i in grupos:
-                grupo, itens = ATALHOS_TECLADO[i]
-                tk.Label(col, text=grupo, font=("Arial", 10, "bold"), bg=COR_FUNDO, fg="#1F4E78").grid(
-                    row=r, column=0, columnspan=2, sticky="w", pady=(10 if r else 0, 2)); r += 1
-                for tecla, acao in itens:
-                    tk.Label(col, text=tecla, font=("Consolas", 10, "bold"), bg="#FFFFFF", relief="solid", bd=1,
-                             padx=6, justify="left", wraplength=190).grid(row=r, column=0, sticky="w", padx=(6, 10),
-                                                                           pady=1)
-                    tk.Label(col, text=acao, font=("Arial", 10), bg=COR_FUNDO, justify="left",
-                             wraplength=205).grid(row=r, column=1, sticky="w")
-                    r += 1
+            for b in blocos_c:
+                if b[0] == "g":
+                    txt_g = _t("{1} (continuação)").replace("{1}", _t(b[1])) if len(b) > 2 else b[1]
+                    lb_g = tk.Label(col, font=("Arial", 10, "bold"), bg=COR_FUNDO, fg="#1F4E78")
+                    if len(b) > 2: lb_g.__dict__["_sem_traducao"] = True
+                    lb_g.config(text=txt_g)
+                    lb_g.grid(row=r, column=0, columnspan=2, sticky="w", pady=(10 if r else 0, 2)); r += 1
+                    continue
+                _x, tecla, acao = b
+                tk.Label(col, text=tecla, font=("Consolas", 10, "bold"), bg="#FFFFFF", relief="solid", bd=1,
+                         padx=6, justify="left", wraplength=190).grid(row=r, column=0, sticky="w", padx=(6, 10),
+                                                                       pady=1)
+                tk.Label(col, text=acao, font=("Arial", 10), bg=COR_FUNDO, justify="left",
+                         wraplength=205).grid(row=r, column=1, sticky="w")
+                r += 1
+        corpo.update_idletasks()
+        larg_c, alt_c = corpo.winfo_reqwidth(), corpo.winfo_reqheight()
+        alt_max = max(200, top.winfo_screenheight() - 190)
+        cv.configure(width=larg_c, height=min(alt_c, alt_max), scrollregion=(0, 0, larg_c, alt_c))
+        if alt_c > alt_max:
+            sb_at.pack(side="right", fill="y")
+            top.bind("<MouseWheel>", lambda e: cv.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+            top.bind("<Button-4>", lambda e: cv.yview_scroll(-1, "units"))
+            top.bind("<Button-5>", lambda e: cv.yview_scroll(1, "units"))
         fb = tk.Frame(top, bg=COR_FUNDO); fb.pack(fill="x", padx=18, pady=(0, 12))
         tk.Button(fb, text="Fechar", width=12, command=top.destroy).pack(side="right")
         tk.Button(fb, text="📖 Ajuda completa", command=lambda: (top.destroy(), self._abrir_ajuda())).pack(side="left")
@@ -18891,7 +19925,14 @@ class TabWonApp:
         except Exception: return True
 
     def _no_resultado(self):
-        try: return self.df_resultado is not None and self.tree is not None and self.tree.winfo_ismapped()
+        try:
+            if self.df_resultado is None or self.tree is None or not self.tree.winfo_exists(): return False
+            if self.tree.winfo_ismapped(): return True
+            w = self.tree
+            while w is not None and w is not self.root:
+                if not w.winfo_manager(): return False
+                w = w.master
+            return w is self.root
         except Exception: return False
 
     def _atalho(self, acao):
@@ -19139,6 +20180,8 @@ class TabWonApp:
             if e.get("_tela"): lb.insert(tk.END, f"▶ {e['nome']}{extra}"); lb.itemconfig(tk.END, fg="#1565C0"); continue
             pref = PREFIXO_SQL if e.get("sql") else (PREFIXO_SUPER if e.get("super") else PREFIXO_LOG)
             lb.insert(tk.END, f"{_prefixo_alinhado(pref, lb)}{e['nome']}{extra}")
+        _dica_itens_lista(lb, lambda i: (entradas[i].get("descricao", "") or "")
+                          if i is not None and 0 <= i < len(entradas) else "")
         fsel = tk.Frame(f1, bg=COR_FUNDO); fsel.pack(fill="x", pady=(4, 0))
         lbl_n = tk.Label(fsel, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9))
         tk.Button(fsel, text="Marcar todas", command=lambda: (lb.selection_set(0, tk.END), _cont())).pack(side="left")
@@ -19215,6 +20258,21 @@ class TabWonApp:
             if d: var_pasta.set(d)
         b_esc_l = tk.Button(lin5, text="📁 Escolher…", command=_escolher); b_esc_l.pack(side="left")
         _adicionar_tooltip(b_esc_l, "Escolher a pasta"); _icone_em_botao(b_esc_l, "pasta_aberta")
+        lin_com = tk.Frame(f5, bg=COR_FUNDO); lin_com.pack(fill="x", pady=(6, 0))
+        lbl_com = tk.Label(lin_com, text=f"Comentário (opcional, até {LIMITE_COMENTARIO_LOTE} caracteres, vai para o Índice):",
+                           bg=COR_FUNDO, font=("Arial", 9, "bold"), anchor="w")
+        lbl_com.pack(fill="x")
+        txt_com = tk.Text(lin_com, height=2, font=("Arial", 9), wrap="word", bd=1, relief="solid", undo=True)
+        txt_com.pack(fill="x")
+        _adicionar_tooltip(txt_com, "Uma explicação sobre o lote, que aparece no alto da planilha Índice.\n"
+                                    "Vale para o formato XLSX com uma planilha para cada consulta, num só arquivo.")
+
+        def _limitar_com(_=None):
+            if len(txt_com.get("1.0", "end-1c")) > LIMITE_COMENTARIO_LOTE:
+                txt_com.delete(f"1.0+{LIMITE_COMENTARIO_LOTE}c", "end")
+        txt_com.bind("<KeyRelease>", _limitar_com, add="+")
+        txt_com.bind("<<Paste>>", lambda e: txt_com.after(1, _limitar_com), add="+")
+        txt_com.bind("<Tab>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
         lbl_prev = tk.Label(f5, text="", bg=COR_FUNDO, fg="#0D47A1", font=("Arial", 9, "bold"), anchor="w")
         lbl_prev.pack(fill="x", pady=(6, 2))
         fp = tk.Frame(f5, bg=COR_FUNDO); fp.pack(fill="both", expand=True)
@@ -19272,6 +20330,9 @@ class TabWonApp:
                               fg="#2E7D32")
             lbl_nd.config(text=_t("{1} marcado(s)").replace("{1}", str(len(_dbcs_marcados()))) if usa_lista else "")
             for w_ in (rb_arqs, rb_um): w_.config(state="normal" if var_fmt.get() == "xlsx" else "disabled")
+            com_ok = var_fmt.get() == "xlsx" and bool(var_um.get())
+            txt_com.config(state="normal" if com_ok else "disabled", bg=("#FFFFFF" if com_ok else "#EEEEEE"))
+            lbl_com.config(fg=("#000000" if com_ok else "#9E9E9E"))
             sugestao = _separar_nome_consulta(sel[0]["nome"])[1] if len(sel) == 1 else _t("lote")
             if not var_nome.get().strip() or var_nome.get() == est_l["nome_auto"]:
                 est_l["nome_auto"] = sugestao
@@ -19292,7 +20353,7 @@ class TabWonApp:
             nomes = self._nomes_saida_lote(len(tarefas), var_nome.get(), var_fmt.get(), um)
             w = max(2, len(str(len(tarefas))))
             for k, tf in enumerate(tarefas, start=1):
-                if um: alvo = f"{nomes[0]} › {k:0{w}d}_{tf['rotulo']}"[:80]
+                if um: alvo = f"{nomes[0]} › {k:0{w}d}_Plan"
                 else: alvo = nomes[k - 1]
                 if tf["entrada"].get("sql"): dbc_txt = _t("(consulta SQL)")
                 elif tf["dbcs"] is None: dbc_txt = ", ".join(self._dbcs_do_log(tf["entrada"])) or _t("os da consulta")
@@ -19319,7 +20380,8 @@ class TabWonApp:
                 self._avisar_pasta_proibida(proibida, top); var_pasta.set(_pasta_downloads()); return
             tarefas = est_l["tarefas"]
             saida = {"formato": var_fmt.get(), "um_arquivo": bool(var_um.get()) and var_fmt.get() == "xlsx",
-                     "nome": var_nome.get().strip() or "lote"}
+                     "nome": var_nome.get().strip() or "lote",
+                     "comentario": txt_com.get("1.0", "end-1c").strip()[:LIMITE_COMENTARIO_LOTE]}
             nomes = self._nomes_saida_lote(len(tarefas), saida["nome"], saida["formato"], saida["um_arquivo"])
             existentes = [n for n in nomes if os.path.exists(os.path.join(pasta, n))]
             if existentes:
@@ -19340,7 +20402,8 @@ class TabWonApp:
         centralizar(top, self.root); top.grab_set()
         top._api = {"lb": lb, "pasta": var_pasta, "rodar": _rodar, "lb_dbcs": lb_d, "modo": var_modo,
                     "formato": var_fmt, "um_arquivo": var_um, "nome": var_nome, "previa": lbl_prev, "cont": _cont,
-                    "entradas": entradas, "trocar": var_trocar, "tv_previa": tv_p, "b_rodar": b_rodar, "aviso_dbc": lbl_f2}
+                    "entradas": entradas, "trocar": var_trocar, "tv_previa": tv_p, "b_rodar": b_rodar, "aviso_dbc": lbl_f2,
+                    "comentario": txt_com}
         return top
 
     def _iniciar_lote(self, tarefas, pasta, abrir=None, saida=None):
@@ -19447,10 +20510,10 @@ class TabWonApp:
         self.root.after(150, self._lote_vigiar)
 
     def _lote_gravar_resultado(self, st):
-        k = st["i"]; saida = st["saida"]; tarefa = st["itens"][k]
+        k = st["i"]; saida = st["saida"]
         if saida["um_arquivo"]:
             w = max(2, len(str(len(st["itens"]))))
-            base = re.sub(r"[\[\]:*?/\\]", "_", f"{k + 1:0{w}d}_{tarefa['rotulo']}")[:31].strip() or f"{k + 1:0{w}d}"
+            base = f"{k + 1:0{w}d}_Plan"
             nome = base; n = 2
             while nome.lower() in st["planilhas"]:
                 suf = f" ({n})"; nome = base[:31 - len(suf)] + suf; n += 1
@@ -19502,16 +20565,33 @@ class TabWonApp:
 
     def _lote_salvar_pasta_unica(self, st):
         wb = st["wb"]; ws = wb["Índice"]
-        cab = ["Nº", "Consulta", "DBC", "Planilha", "Situação"]
+        lin = 1
+        comentario = _texto_planilha(str(st["saida"].get("comentario") or "").strip())
+        if comentario:
+            c = ws.cell(row=1, column=1, value=_t("Comentário"))
+            c.font = Font(bold=True, color="1F4E78")
+            ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=3)
+            c = ws.cell(row=2, column=1, value=comentario)
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+            ws.row_dimensions[2].height = max(15, 15 * min(12, 1 + len(comentario) // 85 + comentario.count("\n")))
+            lin = 4
+        cab = ["Nº", "DBC", "Planilha"]
         for ci, txt in enumerate(cab, start=1):
-            c = ws.cell(row=1, column=ci, value=txt)
+            c = ws.cell(row=lin, column=ci, value=txt)
             c.fill = PatternFill("solid", fgColor="1F4E78"); c.font = Font(color="FFFFFF", bold=True)
         for k, (rot, ok, info, _a) in enumerate(st["resultados"], start=1):
             tarefa = st["itens"][k - 1]
-            dbcs = ", ".join(os.path.basename(d) for d in (tarefa["dbcs"] or [])) or _t("os da consulta")
-            ws.append([k, tarefa["entrada"]["nome"], dbcs, info if ok else "", _t("gravada") if ok else _texto_planilha(info)])
-        for col, larg in zip("ABCDE", (6, 40, 30, 34, 60)): ws.column_dimensions[col].width = larg
-        ws.freeze_panes = "A2"
+            if tarefa["dbcs"] is not None: dbcs = ", ".join(os.path.basename(d) for d in tarefa["dbcs"])
+            else: dbcs = ", ".join(self._dbcs_do_log(tarefa["entrada"])) or _t("os da consulta")
+            r_ = lin + k
+            ws.cell(row=r_, column=1, value=k); ws.cell(row=r_, column=2, value=dbcs)
+            c = ws.cell(row=r_, column=3, value=info if ok else "✖ " + _texto_planilha(str(info))[:250])
+            if ok and info in wb.sheetnames:
+                c.hyperlink = Hyperlink(ref=c.coordinate, location=f"'{info}'!A1", display=info)
+                c.font = Font(color="1565C0", underline="single")
+            elif not ok: c.font = Font(color="C62828")
+        for col, larg in zip("ABC", (6, 46, 60)): ws.column_dimensions[col].width = larg
+        ws.freeze_panes = f"A{lin + 1}"
         cam = os.path.join(st["pasta"], st["nomes"][0]); tmp = cam + ".tmp_tabwon"
         wb.save(tmp); os.replace(tmp, cam)
         self._registrar_baixado(cam)
@@ -19547,10 +20627,23 @@ class TabWonApp:
             except Exception: pass
         try: self.root.update_idletasks()
         except Exception: pass
-        botoes = ([("📂 Abrir a pasta", "abrir")] if ok else []) + [("✔ OK", "ok")]
+        unico = arquivo_unico
+        if not unico and len(ok) == 1:
+            cand = os.path.join(st["pasta"], str(ok[0][2]))
+            if os.path.isfile(cand): unico = cand
+        botoes = (([("📄 Abrir o arquivo", "arquivo")] if unico else []) + ([("📂 Abrir a pasta", "abrir")] if ok else [])
+                  + [("✔ OK", "ok")])
         escolha = _dialogo("Consultas em lote", "\n".join(linhas), botoes, "warning" if falhas else "info",
                            None, 0, "ok")
-        if escolha == "abrir": self._abrir_pasta_lote(arquivo_unico or st["pasta"])
+        if escolha == "abrir": self._abrir_pasta_lote(unico or st["pasta"])
+        elif escolha == "arquivo": self._abrir_arquivo_lote(unico)
+
+    def _abrir_arquivo_lote(self, cam):
+        try:
+            if os.name == "nt": os.startfile(os.path.normpath(cam))
+            else: subprocess.Popen(["xdg-open", cam])
+        except Exception as ex:
+            _log(f"Não foi possível abrir o arquivo do lote: {ex}")
 
     def _abrir_pasta_lote(self, alvo):
         pasta = alvo if os.path.isdir(alvo) else os.path.dirname(os.path.abspath(alvo))
@@ -19566,7 +20659,7 @@ class TabWonApp:
         if not self.saved_logs_entries:
             messagebox.showinfo("Consultas Salvas", "Nenhuma consulta salva ainda."); return
         top = tk.Toplevel(self.root, bg=COR_FUNDO)
-        top.title("Gerenciar Consultas Salvas"); top.geometry("680x460")
+        top.title("Gerenciar Consultas Salvas"); top.geometry("680x500")
         top.transient(self.root); top.grab_set()
         top.protocol("WM_DELETE_WINDOW", top.destroy)
         _bind_escape(top)
@@ -19583,7 +20676,12 @@ class TabWonApp:
         pode_privado = cfg_c.get("privado", True)
         b_comp = None
         lbl_info_c = tk.Label(top, text="", font=("Arial", 9), bg=COR_FUNDO, fg="#555555", anchor="w")
+        lbl_desc_c = tk.Label(top, text="", font=("Arial", 9, "italic"), bg=COR_FUNDO, fg="#455A64", anchor="w",
+                              justify="left", wraplength=640)
+        lbl_desc_c.__dict__["_sem_traducao"] = True
         _adicionar_tooltip(lb, "Duplo clique / Enter = Carregar ou executar" + ("; Delete = Excluir" if pode_exc else ""))
+        _dica_itens_lista(lb, lambda i: (self.saved_logs_entries[i].get("descricao", "")
+                                         if i is not None and 0 <= i < len(self.saved_logs_entries) else ""))
         botoes_sql = []
 
         def _ao_sel_lb(_=None):
@@ -19625,10 +20723,11 @@ class TabWonApp:
         def _info_sel(_=None):
             s_ = lb.curselection()
             if not s_:
-                lbl_info_c.config(text=""); return
+                lbl_info_c.config(text=""); lbl_desc_c.config(text=""); return
             en = self.saved_logs_entries[s_[0]]
             sit = "🔒 Privada: só você vê" if en.get("privado") else "🌐 Pública: todos veem"
             lbl_info_c.config(text=f"{sit}   ·   Criada por: {_rotulo_criador(en.get('criador'))}")
+            lbl_desc_c.config(text=en.get("descricao", ""))
             if b_comp is not None:
                 b_comp.config(state="normal" if en.get("privado") else "disabled")
         lb.bind("<<ListboxSelect>>", _info_sel, add="+")
@@ -19647,12 +20746,14 @@ class TabWonApp:
             t.protocol("WM_DELETE_WINDOW", lambda: (t.destroy(), _reassumir_foco()))
             tk.Label(t, text="✎ Editar consulta", font=("Arial", 12, "bold"), fg="#1976D2",
                      bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(18, 2))
-            tk.Label(t, text=("Nome, identificador e privacidade." if pode_ren else "Privacidade da consulta."),
+            tk.Label(t, text=("Nome, identificador, descrição e privacidade." if pode_ren else "Privacidade da consulta."),
                      font=("Arial", 9), fg="#555555", bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(0, 8))
+            desc_atual = ent.get("descricao", "")
             campos = _campos_nome_consulta(t, atual, privado=eh_priv, permitir_privado=pode_priv, editar_nome=pode_ren,
                                            dica_privado="Marcado: a consulta fica com o identificador Particular e só você a vê.\n"
                                                         "Desmarcado: a consulta é publicada com o identificador escolhido\n"
-                                                        "e passa a aparecer para todos os usuários.")
+                                                        "e passa a aparecer para todos os usuários.",
+                                           descricao=desc_atual)
             campos.pack(anchor="w", padx=30)
             if pode_privado and not eh_priv and not sou_criador:
                 tk.Label(t, text="Só quem criou a consulta pode torná-la privada.", font=("Arial", 9, "italic"),
@@ -19663,16 +20764,17 @@ class TabWonApp:
 
             def ok(ev=None):
                 novo = campos.obter().strip(); priv_novo = campos.privado()
+                desc_nova = campos.descricao() if pode_ren else desc_atual
+                mudou_desc = desc_nova != desc_atual
                 if not novo: fechar(); return
-                if priv_novo == eh_priv and (novo == atual or not pode_ren): fechar(); return
-                if not pode_ren and priv_novo == eh_priv: fechar(); return
+                if priv_novo == eh_priv and (novo == atual or not pode_ren) and not mudou_desc: fechar(); return
                 if any(_normalizar_texto(en['nome']) == _normalizar_texto(novo)
                        for k, en in enumerate(self.saved_logs_entries) if k != i):
                     messagebox.showwarning("Aviso", f"Já existe '{novo}'.", parent=t); return
                 criador = ent.get("criador") or (_usuario_atual() if priv_novo else "")
-                ent['nome'] = novo
+                ent['nome'] = novo; ent['descricao'] = desc_nova
                 ent['texto'] = _remontar_consulta(ent['texto'], nome=novo, privado=priv_novo, dono=_usuario_atual(),
-                                                  criador=criador)
+                                                  criador=criador, descricao=desc_nova)
                 self._salvar_logs_arquivo()
                 _repopular_lista()
                 k_ = next((k for k, en in enumerate(self.saved_logs_entries)
@@ -19777,11 +20879,13 @@ class TabWonApp:
                            fg="white", font=("Arial", 10, "bold"), width=10)
         b_fec.pack(side="right", padx=3)
         _adicionar_tooltip(b_fec, "Fechar")
-        lbl_info_c.pack(fill="x", padx=15, pady=(0, 8), before=fb)
+        lbl_info_c.pack(fill="x", padx=15, pady=(0, 2), before=fb)
+        lbl_desc_c.pack(fill="x", padx=15, pady=(0, 8), before=fb)
         top.geometry("760x480")
         if self.saved_logs_entries:
             lb.selection_set(0); _ao_sel_lb(); _info_sel()
-        top._api = {"lb": lb, "editar": editar, "compartilhar": compartilhar, "excluir": excluir, "info": lbl_info_c}
+        top._api = {"lb": lb, "editar": editar, "compartilhar": compartilhar, "excluir": excluir, "info": lbl_info_c,
+                    "descricao": lbl_desc_c}
         centralizar(top, self.root)
 
     def mostrar_campos(self, mostrar):
@@ -19869,6 +20973,7 @@ class TabWonApp:
         self.lb_dbcs.delete(0, tk.END)
         dbcs = set(); grupo = 0
         pasta_def = os.path.dirname(os.path.abspath(self.def_path))
+        self.def_data["padroes_a"] = []; self.def_data["pasta_def"] = pasta_def
         for linha in linhas:
             bruta = linha.replace('\ufeff', '').replace('\xa0', ' ').rstrip("\r\n")
             if not bruta.strip() or bruta[:1] in (" ", "\t"): continue
@@ -19877,6 +20982,7 @@ class TabWonApp:
             if linha.upper() == "X": grupo += 1; continue
             if linha.startswith("A"):
                 c = linha[1:].strip()
+                self.def_data["padroes_a"].append(c)
                 enc = _listar_arquivos_def(c, pasta_def)
                 if enc: dbcs.update(enc)
                 elif not any(ch in c for ch in "*?"): dbcs.add(c)
@@ -20803,6 +21909,7 @@ class TabWonApp:
         self.mostrar_total = True
         self.transposto = False; self._transp_backup = None
         self._destaques = []; self._destacados_subidos = False
+        self._condicionais = []; self._colunas_destacadas = {}
         self.cor_texto_conteudo = "#000000"
         self.intercalar_linhas = True
 
@@ -20845,7 +21952,9 @@ class TabWonApp:
             self._atos_pulados = []
 
         for w in self.frame_main.winfo_children(): w.destroy()
-        f_bar = tk.Frame(self.frame_main, bg=COR_FUNDO); f_bar.pack(fill="x", pady=(6, 4), padx=10)
+        try: self.frame_main.pack_configure(pady=(0, 5))
+        except Exception: pass
+        f_bar = tk.Frame(self.frame_main, bg=COR_FUNDO); f_bar.pack(fill="x", pady=(0, 5), padx=10)
         b_nc = tk.Button(f_bar, text="Nova Consulta", command=(self._sair_resultado_sql if rsql else self.nova_consulta),
                          bg="#FFD700", fg="black", font=("Arial", 10, "bold"), width=14)
         b_nc.pack(side="right", anchor="n", padx=2)
@@ -20859,12 +21968,14 @@ class TabWonApp:
         except Exception: self._tip_baixados_res = None
         _icone_em_botao(self._btn_baixados_res, "baixados")
         self.root.after_idle(self._atualizar_botao_baixados)
+        try: self._montar_barra_instancias(f_bar, self._btn_baixados_res, b_nc)
+        except Exception as ex: _log(f"barra de instâncias: {ex}")
         barra = tk.Frame(f_bar, bg=COR_FUNDO, height=34)
         barra.pack(side="left", fill="x", expand=True)
         self._barra_grupos = barra
 
         g_exp = tk.Frame(barra, bg=COR_FUNDO)
-        tk.Label(g_exp, text="Exportar:", font=("Arial", 10, "bold"), bg=COR_FUNDO).pack(side="left", padx=(0, 4))
+        tk.Label(g_exp, text="Exportar:", font=("Arial", 10), bg=COR_FUNDO).pack(side="left", padx=(0, 4))
         b_x = tk.Button(g_exp, text="XLSX", command=self.exportar_xlsx, bg="#217346", fg="white",
                   font=("Arial", 9, "bold"), width=6)
         b_x.pack(side="left", padx=2); _adicionar_tooltip(b_x, "Exportar como Excel (.xlsx)")
@@ -20880,7 +21991,7 @@ class TabWonApp:
 
         sep1 = tk.Label(barra, text=" │ ", fg="#CCC", font=("Arial", 11), bg=COR_FUNDO)
         g_ops = tk.Frame(barra, bg=COR_FUNDO)
-        tk.Label(g_ops, text="Operações:", font=("Arial", 10, "bold"), bg=COR_FUNDO).pack(side="left", padx=(0, 4))
+        tk.Label(g_ops, text="Operações:", font=("Arial", 10), bg=COR_FUNDO).pack(side="left", padx=(0, 4))
         for t, op, cor, tip in [("+", 'soma', "#2196F3", "Somar colunas"),
                                  ("−", 'subtracao', "#F44336", "Subtrair (A − B − C)"),
                                  ("×", 'multiplicacao', "#009688", "Multiplicar colunas"),
@@ -20915,7 +22026,7 @@ class TabWonApp:
 
         sep2 = tk.Label(barra, text=" │ ", fg="#CCC", font=("Arial", 11), bg=COR_FUNDO)
         g_aj = tk.Frame(barra, bg=COR_FUNDO)
-        tk.Label(g_aj, text="Formatar:", font=("Arial", 10, "bold"), bg=COR_FUNDO).pack(side="left", padx=(0, 4))
+        tk.Label(g_aj, text="Formatar:", font=("Arial", 10), bg=COR_FUNDO).pack(side="left", padx=(0, 4))
         b_add = tk.Button(g_aj, text="➕ Coluna", command=self.abrir_modal_adicionar_coluna,
                   bg="#1976D2", fg="white", font=("Arial", 9, "bold"), width=11)
         b_add.pack(side="left", padx=2); _adicionar_tooltip(b_add, "Adicionar coluna")
@@ -20950,7 +22061,8 @@ class TabWonApp:
         _icone_em_botao(b_bus, "busca")
         self._btn_limpar_destaques = tk.Button(g_aj, text="✖ Limpar destaques", command=self.limpar_destaques,
                                                bg="#FBC02D", fg="#000000", font=("Arial", 9, "bold"))
-        _adicionar_tooltip(self._btn_limpar_destaques, "Tira as cores das linhas destacadas pela busca")
+        _adicionar_tooltip(self._btn_limpar_destaques, "Tira as cores das linhas e células destacadas pela busca\n"
+                                                       "e pelas regras da aba Condicional")
         self._btn_mover_destacados = tk.Button(g_aj, text="⬆ Subir destacados", command=self.mover_destacados,
                                                bg="#455A64", fg="white", font=("Arial", 9, "bold"))
         _adicionar_tooltip(self._btn_mover_destacados, "Leva as linhas destacadas para o topo da tabela "
@@ -22674,6 +23786,7 @@ class TabWonApp:
     def _render_resultado(self):
         if self.frame_tree is None or self.df_resultado is None: return
         self._sel_cel = None; self._sel_labels = {}; self._sel_bordas = []; self._sel_arrastando = None
+        self._dest_labels = {}; self._dest_mapa = None
         for w in self.frame_tree.winfo_children(): w.destroy()
         p = self.df_resultado
         nome_idx = self.nome_primeira_coluna if self.nome_primeira_coluna else (
@@ -22728,12 +23841,10 @@ class TabWonApp:
         sbx.pack(side="bottom", fill="x"); sby.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         def _on_yscroll(*args):
-            sby.set(*args); self.root.after_idle(self._redesenhar_numeros); self.root.after_idle(self._sel_redesenhar)
-            self.root.after_idle(self._reposicionar_marca_busca)
+            sby.set(*args); self._acompanhar_rolagem(self._redesenhar_numeros)
         self.tree.config(yscrollcommand=_on_yscroll)
         def _on_xscroll(*args):
-            sbx.set(*args); self.root.after_idle(self._redesenhar_letras); self.root.after_idle(self._sel_redesenhar)
-            self.root.after_idle(self._reposicionar_marca_busca)
+            sbx.set(*args); self._acompanhar_rolagem(self._redesenhar_letras)
         self.tree.config(xscrollcommand=_on_xscroll)
         for i_c, c in enumerate(cols):
             texto = str(c)
@@ -22757,6 +23868,9 @@ class TabWonApp:
             for seq in ("<Control-a>", "<Control-A>"):
                 self.tree.bind(seq, lambda e: (self._sel_tudo(), "break")[1])
             self.tree.bind("<Escape>", lambda e: self._sel_limpar())
+            for seq, ac in TECLAS_NAVEGACAO:
+                self.tree.bind(seq, lambda e, a_=ac: self._sel_teclado(a_, e))
+            self.tree.bind("<ButtonRelease-1>", lambda e: self.root.after(30, self._sel_redesenhar), add="+")
             self.tree.bind("<Configure>", lambda e: self.root.after_idle(self._sel_redesenhar), add="+")
             for cv_, modo_ in ((cv_numeros, "linhas"), (cv_letras, "colunas")):
                 cv_.bind("<ButtonPress-1>", lambda e, m_=modo_: self._sel_faixa(e, m_, True))
@@ -22771,8 +23885,12 @@ class TabWonApp:
                                  foreground=self.cor_texto_conteudo)
         self._configurar_tags_destaque()
         self.root.after_idle(self._atualizar_botoes_destaque)
+        regras_cond = self._regras_cond_ativas(list(p.columns))
+        self._cond_contagem = [0] * len(getattr(self, "_condicionais", None) or [])
+        self._cond_rotulos_linha = set()
+        mapa_cel = {}; tags_cond = set()
         cont_nao_total = 0
-        for idx_idx, row in p.reset_index().iterrows():
+        for pos_, (idx_idx, row) in enumerate(p.reset_index().iterrows()):
             vals = []; is_total = str(row.iloc[0]) == "TOTAL"
             for i, v in enumerate(row.values):
                 if i == 0: vals.append("" if pd.isna(v) else str(v))
@@ -22784,6 +23902,15 @@ class TabWonApp:
             elif self.intercalar_linhas:
                 tag = ("par",) if (cont_nao_total % 2 == 0) else ("impar",); cont_nao_total += 1
             else: tag = ("par",); cont_nao_total += 1
+            if not is_total and regras_cond:
+                cor_l, cels_ = self._avaliar_cond_linha(regras_cond, vals)
+                if cor_l:
+                    nome_tag = "cond_" + cor_l.lstrip("#").upper()
+                    if nome_tag not in tags_cond:
+                        self.tree.tag_configure(nome_tag, background=cor_l, foreground=self.cor_texto_conteudo)
+                        tags_cond.add(nome_tag)
+                    tag = (nome_tag,); self._cond_rotulos_linha.add(str(row.iloc[0]))
+                if cels_: mapa_cel[pos_] = cels_
             if not is_total and getattr(self, "_destaques", None):
                 td = self._tag_destaque(row.iloc[0])
                 if td: tag = (td,)
@@ -22795,8 +23922,15 @@ class TabWonApp:
             self._altura_cab = bb_[1] if bb_ else HEADING_H
         except Exception: self._altura_cab = HEADING_H
         self._autoajustar_colunas_tree()
+        dest_col = getattr(self, "_colunas_destacadas", None) or {}
+        self._dest_mapa = {"cel": mapa_cel, "col": {k: dest_col[str(c)] for k, c in enumerate(cols)
+                                                    if k >= 1 and str(c) in dest_col}}
         self.root.after_idle(self._redesenhar_letras)
         self.root.after_idle(self._redesenhar_numeros)
+        self.root.after_idle(self._sel_redesenhar)
+        if getattr(self, "_cond_ui_atualizar", None) is not None:
+            self.root.after_idle(lambda: (self._cond_ui_atualizar() if getattr(self, "_cond_ui_atualizar", None)
+                                          else None))
         cv_letras.bind("<Configure>", lambda e: self._redesenhar_letras())
         cv_numeros.bind("<Configure>", lambda e: self._redesenhar_numeros())
 
@@ -22847,12 +23981,96 @@ class TabWonApp:
                               command=lambda: self._ctx_excluir_coluna(nome_col))
                 m.add_command(label=f"✎ Formatar coluna \"{nome_col}\"",
                               command=lambda: self._ctx_formatar_coluna(nome_col))
+                if str(nome_col) in (getattr(self, "_colunas_destacadas", None) or {}):
+                    m.add_command(label="Remover destaque",
+                                  command=lambda: self._alternar_destaque_coluna(nome_col, False))
+                else:
+                    m.add_command(label="Destacar coluna",
+                                  command=lambda: self._alternar_destaque_coluna(nome_col, True))
                 m.add_command(label="↔ Autoajustar colunas",
                               command=self._autoajustar_colunas_tree)
             if m.index("end") is None: return
             try: m.tk_popup(event.x_root, event.y_root)
             finally: m.grab_release()
         except Exception as ex: _log(f"_on_tree_right_click: {ex}")
+
+    def _linhas_visiveis(self):
+        try:
+            hh = getattr(self, "_altura_cab", HEADING_H) or HEADING_H
+            return max(1, int((self.tree.winfo_height() - hh) // max(1, self._altura_linha())))
+        except Exception: return 10
+
+    def _sel_ver(self, r_, c_):
+        try:
+            filhos = self.tree.get_children()
+            if 0 <= r_ < len(filhos): self.tree.see(filhos[r_])
+            cols = self.tree["columns"]
+            larg = [int(self.tree.column(cc, "width")) for cc in cols]
+            total = sum(larg); vis = self.tree.winfo_width()
+            if total > vis > 1 and 0 <= c_ < len(larg):
+                x0 = sum(larg[:c_]); x1 = x0 + larg[c_]
+                esq = self.tree.xview()[0] * total
+                if x0 < esq: self.tree.xview_moveto(x0 / total)
+                elif x1 > esq + vis: self.tree.xview_moveto(max(0, x1 - vis) / total)
+            self.tree.update_idletasks()
+        except Exception: pass
+
+    def _tecla_resultado(self, event, acao):
+        try:
+            if not self._tela_resultado_ativa(): return None
+            w = event.widget
+            if isinstance(w, str) or w is self.tree: return None
+            if w.winfo_toplevel() is not self.root: return None
+            if w.winfo_class() in ("Entry", "TEntry", "Text", "Listbox", "TCombobox", "Spinbox", "TSpinbox",
+                                   "Treeview", "Scale", "TScale", "Canvas", "Menu"): return None
+        except Exception: return None
+        try: self.tree.focus_set()
+        except Exception: pass
+        return self._sel_teclado(acao, event)
+
+    def _sel_teclado(self, acao, event=None):
+        try:
+            if self.tree is None or not self.tree.winfo_exists(): return "break"
+            filhos = self.tree.get_children(); n = len(filhos); m = len(self.tree["columns"])
+            if not n or not m: return "break"
+            estado = int(getattr(event, "state", 0) or 0)
+            shift = bool(estado & 0x0001); ctrl = bool(estado & 0x0004)
+            s = getattr(self, "_sel_cel", None)
+            if not s:
+                if acao in ("pgcima", "pgbaixo"):
+                    self.tree.yview_scroll(-1 if acao == "pgcima" else 1, "pages"); return "break"
+                if acao in ("inicio", "fim") and not ctrl:
+                    self.tree.yview_moveto(0.0 if acao == "inicio" else 1.0); return "break"
+                try: r0 = max(0, min(n - 1, int(round(self.tree.yview()[0] * n))))
+                except Exception: r0 = 0
+                if acao in ("inicio", "fim"): r0 = 0 if acao == "inicio" else n - 1
+                c0 = (m - 1) if (acao == "fim" and ctrl) else 0
+                self._sel_cel = {"a": (r0, c0), "b": (r0, c0)}
+                self._remover_marca_busca(); self._fechar_selecao_celula()
+                self._sel_ver(r0, c0); self._sel_redesenhar(); return "break"
+            r_, c_ = s["b"]
+            pagina = max(1, self._linhas_visiveis() - 1)
+            if acao == "cima": r_ = 0 if ctrl else r_ - 1
+            elif acao == "baixo": r_ = n - 1 if ctrl else r_ + 1
+            elif acao == "esquerda": c_ = 0 if ctrl else c_ - 1
+            elif acao == "direita": c_ = m - 1 if ctrl else c_ + 1
+            elif acao == "pgcima": r_ -= pagina
+            elif acao == "pgbaixo": r_ += pagina
+            elif acao == "inicio":
+                r_ = 0
+                if ctrl: c_ = 0
+            elif acao == "fim":
+                r_ = n - 1
+                if ctrl: c_ = m - 1
+            r_ = max(0, min(n - 1, r_)); c_ = max(0, min(m - 1, c_))
+            if shift: self._sel_cel = {"a": s["a"], "b": (r_, c_)}
+            else: self._sel_cel = {"a": (r_, c_), "b": (r_, c_)}
+            self._remover_marca_busca(); self._fechar_selecao_celula()
+            try: self.tree.selection_remove(self.tree.selection())
+            except Exception: pass
+            self._sel_ver(r_, c_); self._sel_redesenhar()
+        except Exception as ex: _log(f"_sel_teclado: {ex}")
+        return "break"
 
     def _sel_pos(self, x, y):
         try:
@@ -22993,7 +24211,115 @@ class TabWonApp:
         except Exception: pass
         return "break"
 
+    def _acompanhar_rolagem(self, faixa):
+        if getattr(self, "_rolando_sinc", False):
+            self.root.after_idle(faixa); self.root.after_idle(self._sel_redesenhar)
+            self.root.after_idle(self._reposicionar_marca_busca); return
+        self._rolando_sinc = True
+        try:
+            faixa(); self._sel_redesenhar(); self._reposicionar_marca_busca()
+            if getattr(self, "_dest_labels", None) or getattr(self, "_sel_labels", None):
+                self.tree.update_idletasks()
+        except Exception as ex: _log(f"_acompanhar_rolagem: {ex}")
+        finally: self._rolando_sinc = False
+
+    def _ligar_rotulo_celula(self, lab):
+        for seq, ac in (("<ButtonPress-1>", "press"), ("<B1-Motion>", "motion"),
+                        ("<ButtonRelease-1>", "release"), ("<Button-3>", "menu"),
+                        ("<Double-Button-1>", "duplo"), ("<MouseWheel>", "roda"),
+                        ("<Button-4>", "roda"), ("<Button-5>", "roda")):
+            lab.bind(seq, lambda e, l_=lab, a_=ac: self._sel_repassar(l_, e, a_))
+
+    def _regras_cond_ativas(self, cols_df):
+        nomes = [str(c) for c in cols_df]; regras = []
+        for i, r_ in enumerate(getattr(self, "_condicionais", None) or []):
+            c = r_.get("coluna")
+            if c == "*": alvos = list(range(1, len(nomes) + 1))
+            elif c == COLUNA_PRIMEIRA: alvos = [0]
+            elif str(c) in nomes: alvos = [1 + nomes.index(str(c))]
+            else: continue
+            regras.append((i, r_, alvos, _cond_numero(r_.get("v1")), _cond_numero(r_.get("v2"))))
+        return regras
+
+    def _avaliar_cond_linha(self, regras, vals, contar=True):
+        cor_l = None; cels = {}
+        cont = getattr(self, "_cond_contagem", None) if contar else None
+        for i, r_, alvos, n1, n2 in regras:
+            op = r_.get("op"); v1 = r_.get("v1", "")
+            if r_.get("alvo") == "linha":
+                if any(c_ < len(vals) and _cond_casa(op, vals[c_], v1, n1, n2) for c_ in alvos):
+                    cor_l = r_["cor"]
+                    if cont is not None and i < len(cont): cont[i] += 1
+            else:
+                for c_ in alvos:
+                    if c_ < len(vals) and _cond_casa(op, vals[c_], v1, n1, n2):
+                        cels[c_] = r_["cor"]
+                        if cont is not None and i < len(cont): cont[i] += 1
+        return cor_l, cels
+
+    def _dest_cor_fundo(self, it):
+        for tg in (self.tree.item(it, "tags") or ()):
+            tg = str(tg)
+            if tg == "total": return "#FFF2CC"
+            if tg.startswith("destaque_"):
+                try: return self._destaques[int(tg.split("_")[1])]["cor"]
+                except Exception: continue
+            if tg.startswith("cond_"): return "#" + tg[5:]
+            if tg == "impar": return COR_INTERCALADA
+        return "#FFFFFF"
+
+    def _dest_redesenhar(self):
+        pool = self.__dict__.setdefault("_dest_labels", {})
+        mapa = getattr(self, "_dest_mapa", None) or {}
+        cels = mapa.get("cel") or {}; cols_m = mapa.get("col") or {}
+        try: vivo = self.tree is not None and self.tree.winfo_exists()
+        except Exception: vivo = False
+        if not vivo or (not cels and not cols_m):
+            for lab in pool.values():
+                try: lab.destroy()
+                except Exception: pass
+            pool.clear(); return
+        try:
+            filhos = self.tree.get_children(); n = len(filhos)
+            if not n: return
+            y0, y1 = self.tree.yview()
+            prim = max(0, int(y0 * n) - 1); ult = min(n - 1, int(y1 * n) + 1)
+            larg = self.tree.winfo_width(); fonte = self._fonte_tabela(); manter = set()
+            for r_ in range(prim, ult + 1):
+                linha_cel = cels.get(r_) or {}
+                alvo = set(cols_m) | set(linha_cel)
+                if not alvo: continue
+                it = filhos[r_]; vals = None; fundo = None
+                negrito = "total" in (self.tree.item(it, "tags") or ())
+                for c_ in sorted(alvo):
+                    bb = self.tree.bbox(it, f"#{c_ + 1}")
+                    if not bb: continue
+                    x, y, w, h = bb
+                    if x + w <= 0 or x >= larg: continue
+                    if vals is None: vals = self.tree.item(it, "values")
+                    if c_ in linha_cel: bg = linha_cel[c_]
+                    else:
+                        if fundo is None: fundo = self._dest_cor_fundo(it)
+                        bg = fundo
+                    fg = cols_m.get(c_) or ("#000000" if negrito else (self.cor_texto_conteudo or "#000000"))
+                    lab = pool.get((r_, c_))
+                    if lab is None or not lab.winfo_exists():
+                        lab = tk.Label(self.tree, bd=0, padx=3)
+                        lab.__dict__["_sem_traducao"] = True
+                        self._ligar_rotulo_celula(lab)
+                        pool[(r_, c_)] = lab
+                    lab.config(text=str(vals[c_]) if c_ < len(vals) else "", bg=bg, fg=fg,
+                               anchor=("w" if c_ == 0 else "e"),
+                               font=("Arial", fonte, "bold") if negrito else ("Arial", fonte))
+                    lab.place(x=x, y=y, width=w, height=h)
+                    manter.add((r_, c_))
+            for k in [k for k in pool if k not in manter]:
+                try: pool.pop(k).destroy()
+                except Exception: pool.pop(k, None)
+        except Exception as ex: _log(f"_dest_redesenhar: {ex}")
+
     def _sel_redesenhar(self):
+        self._dest_redesenhar()
         pool = self.__dict__.setdefault("_sel_labels", {})
         bordas = self.__dict__.get("_sel_bordas") or []
         lim = self._sel_limites()
@@ -23026,15 +24352,12 @@ class TabWonApp:
                     lab = pool.get((r_, c_))
                     if lab is None or not lab.winfo_exists():
                         lab = tk.Label(self.tree, bd=0, padx=3, bg="#CCE5FF", fg="#000000")
-                        for seq, ac in (("<ButtonPress-1>", "press"), ("<B1-Motion>", "motion"),
-                                        ("<ButtonRelease-1>", "release"), ("<Button-3>", "menu"),
-                                        ("<Double-Button-1>", "duplo"), ("<MouseWheel>", "roda"),
-                                        ("<Button-4>", "roda"), ("<Button-5>", "roda")):
-                            lab.bind(seq, lambda e, l_=lab, a_=ac: self._sel_repassar(l_, e, a_))
+                        lab.__dict__["_sem_traducao"] = True
+                        self._ligar_rotulo_celula(lab)
                         pool[(r_, c_)] = lab
                     lab.config(text=str(vals[c_]) if c_ < len(vals) else "", anchor=("w" if c_ == 0 else "e"),
                                font=("Arial", fonte, "bold") if negrito else ("Arial", fonte))
-                    lab.place(x=x, y=y, width=w, height=h)
+                    lab.place(x=x, y=y, width=w, height=h); lab.lift()
                     manter.add((r_, c_))
                     caixa = (x, y, x + w, y + h) if caixa is None else (min(caixa[0], x), min(caixa[1], y),
                                                                          max(caixa[2], x + w), max(caixa[3], y + h))
@@ -23083,7 +24406,7 @@ class TabWonApp:
         try:
             if nome_col in self.df_resultado.columns:
                 self.df_resultado = self.df_resultado.drop(columns=[nome_col])
-                self.formatos_colunas.pop(nome_col, None)
+                self.formatos_colunas.pop(nome_col, None); self._soltar_destaque_coluna(nome_col)
                 self._registrar_ajuste(self._ato_excluir_coluna(nome_col) +
                     f"  # excluir coluna \"{nome_col}\"")
                 self._refresh_log_text_widget(); self._render_resultado()
@@ -23129,18 +24452,47 @@ class TabWonApp:
             col_id = self.tree.identify_column(event.x)
             if not col_id or col_id == "#1": self._drag_col = None; return
             self._drag_col = col_id; self._drag_x_ini = event.x; self._dragging = False
+            self._segurar_cancelar()
+            ev = types.SimpleNamespace(x=event.x, y=event.y, x_root=event.x_root, y_root=event.y_root, state=0,
+                                       widget=self.tree)
+            self._segurar_id = self.root.after(650, lambda: self._segurar_disparou(ev))
         except Exception: self._drag_col = None
+
+    def _segurar_cancelar(self):
+        aid = getattr(self, "_segurar_id", None)
+        if aid:
+            try: self.root.after_cancel(aid)
+            except Exception: pass
+        self._segurar_id = None
+
+    def _segurar_disparou(self, ev):
+        self._segurar_id = None
+        if getattr(self, "_dragging", False) or self._drag_col is None: return
+        self._segurar_evento = ev
+        try: self.tree.config(cursor="hand2")
+        except Exception: pass
 
     def _on_heading_motion(self, event):
         if self._drag_col is None: return
         try:
             if abs(event.x - self._drag_x_ini) > 10:
+                self._segurar_cancelar(); self._segurar_evento = None
                 self._dragging = True
                 try: self.tree.config(cursor="fleur")
                 except Exception: pass
         except Exception: pass
 
     def _on_heading_release(self, event):
+        self._segurar_cancelar()
+        ev_seg = getattr(self, "_segurar_evento", None); self._segurar_evento = None
+        if ev_seg is not None and not self._dragging:
+            try: self.tree.config(cursor="")
+            except Exception: pass
+            self._drag_col = None; self._dragging = False
+            self._suprimir_ordenar = True
+            self.root.after(1, lambda: self._on_tree_right_click(ev_seg))
+            self.root.after(300, lambda: setattr(self, "_suprimir_ordenar", False))
+            return
         try:
             try: self.tree.config(cursor="")
             except Exception: pass
@@ -23184,13 +24536,19 @@ class TabWonApp:
             x = -offset
             nomes_df = [None] + [str(c) for c in (list(self.df_resultado.columns) if self.df_resultado is not None else [])]
             col_total = getattr(self, "_coluna_total", None) if getattr(self, "mostrar_coluna_total", False) else None
+            dest = getattr(self, "_colunas_destacadas", None) or {}
             for i, c in enumerate(cols):
                 w = self.tree.column(c, "width")
                 if x + w >= 0 and x <= cv.winfo_width():
+                    cor_dest = dest.get(nomes_df[i]) if (i and i < len(nomes_df)) else None
                     if col_total and i < len(nomes_df) and nomes_df[i] == str(col_total) and not getattr(self, "transposto", False):
                         cv.create_rectangle(x + 1, 1, x + w - 1, 17, fill="#FFE082", outline="")
-                        cv.create_text(x + w // 2, 9, text=f"{_letra_coluna(i)} · Total", fill="#6D4C00",
+                        cv.create_text(x + w // 2, 9, text=f"{_letra_coluna(i)} · Total", fill=(cor_dest or "#6D4C00"),
                                        font=("Arial", 7, "bold"))
+                    elif cor_dest:
+                        cv.create_text(x + w // 2, 8, text=f"{_letra_coluna(i)} ●", fill=cor_dest,
+                                       font=("Arial", 7, "bold"))
+                        cv.create_line(x + 3, 16, x + w - 3, 16, fill=cor_dest, width=2)
                     else:
                         cv.create_text(x + w // 2, 9, text=_letra_coluna(i),
                                        fill="#AAAAAA", font=("Arial", 7))
@@ -23236,6 +24594,8 @@ class TabWonApp:
         self._ordem_atual = (COLUNA_PRIMEIRA, asc)
 
     def _ordenar_por(self, coluna):
+        if getattr(self, "_suprimir_ordenar", False):
+            self._suprimir_ordenar = False; return
         if self.df_resultado is None: return
         if self.tree is not None and coluna == self.tree["columns"][0]:
             self._ordenado_por_ato = True
@@ -23608,6 +24968,8 @@ class TabWonApp:
         en = tk.Entry(f_saida, textvariable=var_nome, font=("Arial", 11), bd=2, relief="solid"); en.pack(fill="x", ipady=3)
         lbl_nome_info = tk.Label(f_saida, text="", font=("Arial", 8), bg=COR_FUNDO, fg="#757575", anchor="w")
         lbl_nome_info.pack(fill="x")
+        cols_antes = [str(c) for c in self.df_resultado.columns]
+        var_dest = self._caixa_destacar_coluna(f_saida, anchor="w")
         fmt_widget = FormatadorFrame(f_saida, fmt_inicial={"tipo": "numero", "casas": 2, "milhar": True},
                                      tipos_permitidos=["Número", "Moeda"], titulo=" Formatação ")
         estado = {"tipo": None, "nome_auto": True, "ordem": [], "ant": set()}
@@ -23879,6 +25241,7 @@ class TabWonApp:
                                    f"  # {info['nome']}" + (f" de [{refs}]" if refs else "") +
                                    f" → {', '.join(destinos.values())}")
             self._refresh_log_text_widget()
+            self._destacar_colunas_novas(cols_antes, var_dest)
             top.destroy(); self._render_resultado(); self._render_graficos()
 
         fb = tk.Frame(top, bg=COR_FUNDO); fb.pack(fill="x", padx=12, pady=10)
@@ -23889,6 +25252,7 @@ class TabWonApp:
         tv.selection_set("acumular" if cols_num else "sequencia"); _ao_tipo()
         centralizar(top, self.root)
         top._api = {"tv": tv, "lb": lb, "V": V, "nome": var_nome, "executar": _executar, "cols_num": cols_num,
+                    "destacar": var_dest,
                     "ao_tipo": _ao_tipo, "ao_lb": _ao_lb, "partes": partes, "add_parte": _add_parte,
                     "previa": lbl_prev, "rotulos": rot_todas}
         return top
@@ -23936,6 +25300,74 @@ class TabWonApp:
         self._transpor_resultado(v)
         return True
 
+    def _cor_nova_destaque_coluna(self):
+        usadas = list((getattr(self, "_colunas_destacadas", None) or {}).values())
+        for c in CORES_DESTAQUE_COLUNA:
+            if c not in usadas: return c
+        return CORES_DESTAQUE_COLUNA[len(usadas) % len(CORES_DESTAQUE_COLUNA)]
+
+    def _definir_destaque_coluna(self, nome, ativo, cor=None, registrar=True, snapshot=True):
+        nome = str(nome); d = self.__dict__.setdefault("_colunas_destacadas", {})
+        if ativo: d[nome] = cor or d.get(nome) or self._cor_nova_destaque_coluna()
+        else: d.pop(nome, None)
+        if registrar:
+            if ativo:
+                ato = (f"Ato=destacar coluna | coluna={nome} | ativo=true | cor={d[nome].lstrip('#')}"
+                       f"  # destacar coluna \"{nome}\"")
+            else:
+                ato = f"Ato=destacar coluna | coluna={nome} | ativo=false  # remover destaque da coluna \"{nome}\""
+            self._registrar_ajuste(ato, gravar_snapshot=snapshot)
+
+    def _alternar_destaque_coluna(self, nome, ativo):
+        if self.df_resultado is None: return
+        self._definir_destaque_coluna(nome, ativo)
+        self._refresh_log_text_widget(); self._render_resultado()
+
+    def _destacar_colunas_novas(self, antes, var):
+        try:
+            if var is None or not var.get() or self.df_resultado is None: return []
+            antes = {str(c) for c in antes}
+            novas = [str(c) for c in self.df_resultado.columns if str(c) not in antes]
+            for nm in novas: self._definir_destaque_coluna(nm, True, registrar=True, snapshot=False)
+            if novas:
+                self._substituir_ultimo_snapshot(); self._refresh_log_text_widget()
+            return novas
+        except Exception as ex:
+            _log(f"_destacar_colunas_novas: {ex}"); return []
+
+    def _substituir_ultimo_snapshot(self):
+        try:
+            if self._historico and 0 <= self._pos_hist < len(self._historico):
+                snap = self._snapshot_estado()
+                if snap is not None: self._historico[self._pos_hist] = snap
+        except Exception as ex: _log(f"_substituir_ultimo_snapshot: {ex}")
+
+    def _mover_destaque_coluna(self, de, para):
+        d = getattr(self, "_colunas_destacadas", None) or {}
+        if str(de) in d: d[str(para)] = d.pop(str(de))
+
+    def _soltar_destaque_coluna(self, nome):
+        (getattr(self, "_colunas_destacadas", None) or {}).pop(str(nome), None)
+
+    def _ato_exec_destacar_coluna(self, kw):
+        nome = str(kw.get("coluna", "")).strip()
+        if not nome: return False
+        ativo = str(kw.get("ativo", "true")).strip().lower() == "true"
+        cor = str(kw.get("cor", "") or "").strip().lstrip("#")
+        cor = f"#{cor.upper()}" if re.fullmatch(r"[0-9A-Fa-f]{6}", cor) else None
+        self._definir_destaque_coluna(nome, ativo, cor, registrar=False)
+        return True
+
+    def _caixa_destacar_coluna(self, pai, **pack):
+        var = tk.BooleanVar(value=False)
+        ck = tk.Checkbutton(pai, text="Destacar coluna", variable=var, bg=COR_FUNDO, activebackground=COR_FUNDO,
+                            font=("Arial", 9))
+        ck.pack(**(pack or {"anchor": "w"}))
+        _adicionar_tooltip(ck, "Mostra o texto da nova coluna em outra cor (roxo, azul…), também no Excel.\n"
+                               "Depois, clique com o botão direito no nome da coluna (ou segure o clique nele)\n"
+                               "para destacar ou remover o destaque.")
+        return var
+
     def _tag_destaque(self, rotulo):
         chave = str(rotulo)
         for k in range(len(getattr(self, "_destaques", []) or []) - 1, -1, -1):
@@ -23948,7 +25380,7 @@ class TabWonApp:
             except Exception: pass
 
     def _atualizar_botoes_destaque(self):
-        tem = bool(getattr(self, "_destaques", None))
+        tem = bool(getattr(self, "_destaques", None)) or bool(getattr(self, "_condicionais", None))
         for b in (getattr(self, "_btn_limpar_destaques", None), getattr(self, "_btn_mover_destacados", None)):
             if b is None: continue
             try:
@@ -23966,14 +25398,19 @@ class TabWonApp:
         except Exception: pass
 
     def limpar_destaques(self):
-        self._destaques = []; self._destacados_subidos = False
+        self._destaques = []; self._destacados_subidos = False; self._condicionais = []
         self._remover_marca_busca()
         self._render_resultado(); self._atualizar_botoes_destaque()
+        f = getattr(self, "_cond_ui_atualizar", None)
+        if f is not None:
+            try: f()
+            except Exception: pass
 
     def mover_destacados(self):
-        if self.df_resultado is None or not getattr(self, "_destaques", None): return
-        rotulos = set()
-        for d in self._destaques: rotulos |= d["linhas"]
+        if self.df_resultado is None: return
+        rotulos = set(getattr(self, "_cond_rotulos_linha", None) or set())
+        for d in (getattr(self, "_destaques", None) or []): rotulos |= d["linhas"]
+        if not rotulos: return
         df_sem = self.df_resultado.drop(index="TOTAL", errors="ignore")
         alvo = [r for r in df_sem.index if str(r) in rotulos]
         if not alvo: return
@@ -24044,26 +25481,34 @@ class TabWonApp:
             m.place(x=bb[0], y=bb[1], width=bb[2], height=bb[3]); m.lift()
         except Exception: pass
 
-    def abrir_busca(self):
+    def abrir_busca(self, aba=None):
         if self.df_resultado is None or getattr(self, "tree", None) is None: return
         ant = getattr(self, "_janela_busca", None)
         try:
             if ant is not None and ant.winfo_exists():
-                ant.deiconify(); ant.lift(); ant._ent.focus_set(); ant._ent.select_range(0, tk.END); return
+                ant.deiconify(); ant.lift()
+                if aba == "condicional":
+                    ant._api["notebook"].select(1); ant._api["cond_atualizar"]()
+                else:
+                    ant._api["notebook"].select(0); ant._ent.focus_set(); ant._ent.select_range(0, tk.END)
+                return ant
         except Exception: pass
         top = tk.Toplevel(self.root, bg=COR_FUNDO); top.title("Buscar"); top.transient(self.root)
         top.resizable(False, False)
         self._janela_busca = top
         tk.Label(top, text="🔎  Buscar na tabela", font=("Arial", 12, "bold"), bg="#455A64", fg="white",
                  anchor="w", padx=10, pady=6).pack(fill="x")
-        corpo = tk.Frame(top, bg=COR_FUNDO, padx=14, pady=10); corpo.pack(fill="both", expand=True)
+        nb = ttk.Notebook(top); nb.pack(fill="both", expand=True, padx=10, pady=(8, 0))
+        corpo = tk.Frame(nb, bg=COR_FUNDO, padx=12, pady=4)
+        corpo_c = tk.Frame(nb, bg=COR_FUNDO, padx=12, pady=10)
+        nb.add(corpo, text=" Pesquisa "); nb.add(corpo_c, text=" Condicional ")
         f1 = tk.Frame(corpo, bg=COR_FUNDO); f1.pack(fill="x")
         tk.Label(f1, text="Buscar:", bg=COR_FUNDO, font=("Arial", 10, "bold")).pack(side="left")
         var = tk.StringVar(value=getattr(self, "_ultima_busca", ""))
-        ent = tk.Entry(f1, textvariable=var, width=48, font=("Arial", 11)); ent.pack(side="left", padx=6, ipady=2)
+        ent = tk.Entry(f1, textvariable=var, width=34, font=("Arial", 11)); ent.pack(side="left", padx=6, ipady=2)
         top._ent = ent
         v_ciclica = tk.BooleanVar(value=True); v_tras = tk.BooleanVar(value=False); v_dest = tk.BooleanVar(value=False)
-        f2 = tk.Frame(corpo, bg=COR_FUNDO); f2.pack(fill="x", pady=(8, 0))
+        f2 = tk.Frame(corpo, bg=COR_FUNDO); f2.pack(fill="x", pady=(4, 0))
         for txt, v, dica in (("Busca cíclica", v_ciclica, "Ao chegar no fim da tabela, volta ao início"),
                              ("De trás para frente", v_tras, "Busca de baixo para cima, da direita para a esquerda"),
                              ("Destacar linhas", v_dest, "Muda a cor de todas as linhas que têm o valor em alguma coluna.\n"
@@ -24072,7 +25517,7 @@ class TabWonApp:
             c.pack(side="left", padx=(0, 10)); _adicionar_tooltip(c, dica)
         lbl = tk.Label(corpo, text="Maiúsculas, minúsculas, acentos e pontos de milhar são ignorados.", bg=COR_FUNDO, fg="#757575",
                        font=("Arial", 8), anchor="w")
-        lbl.pack(fill="x", pady=(8, 0))
+        lbl.pack(fill="x", pady=(4, 0))
         est = {"pos": None, "termo": None}
         CORES = ["#FFF59D", "#B3E5FC", "#C8E6C9", "#F8BBD0", "#D1C4E9", "#FFE0B2", "#B2DFDB", "#F0F4C3"]
 
@@ -24088,6 +25533,7 @@ class TabWonApp:
             return [(i, list(self.tree.item(it, "values"))) for i, it in enumerate(itens)], itens
 
         def _proximo(_=None):
+            if nb.index("current") != 0: return
             termo = " ".join(var.get().split())
             if not termo: ent.focus_set(); return
             self._ultima_busca = termo
@@ -24135,26 +25581,238 @@ class TabWonApp:
             est["pos"] = None
             lbl.config(text=f"\"{termo}\" não foi encontrado.", fg="#C62828")
 
+        b_p = tk.Button(f1, text="Próximo ▶", width=12, bg="#1976D2", fg="white", font=("Arial", 10, "bold"),
+                        command=_proximo)
+        b_p.pack(side="right")
+
+        cond = {"colunas": [], "cor": tk.StringVar(value=CORES_CONDICIONAL[0][0])}
+        g = tk.Frame(corpo_c, bg=COR_FUNDO); g.pack(fill="x")
+        tk.Label(g, text="Coluna:", bg=COR_FUNDO, font=("Arial", 10, "bold")).grid(row=0, column=0, sticky="w", pady=2)
+        cb_col = ttk.Combobox(g, state="readonly", width=40, font=("Arial", 10))
+        cb_col.grid(row=0, column=1, columnspan=4, sticky="w", padx=6, pady=2)
+        tk.Label(g, text="Condição:", bg=COR_FUNDO, font=("Arial", 10, "bold")).grid(row=1, column=0, sticky="w", pady=2)
+        cb_op = ttk.Combobox(g, state="readonly", width=20, font=("Arial", 10), values=[_t(t) for _k, t in OPS_CONDICIONAL])
+        cb_op.grid(row=1, column=1, sticky="w", padx=6, pady=2); cb_op.current(0)
+        var_v1 = tk.StringVar(); var_v2 = tk.StringVar()
+        en_v1 = tk.Entry(g, textvariable=var_v1, width=14, font=("Arial", 10)); en_v1.grid(row=1, column=2, sticky="w", ipady=2)
+        lbl_e = tk.Label(g, text="e", bg=COR_FUNDO, font=("Arial", 10))
+        en_v2 = tk.Entry(g, textvariable=var_v2, width=14, font=("Arial", 10))
+        tk.Label(g, text="Destacar:", bg=COR_FUNDO, font=("Arial", 10, "bold")).grid(row=2, column=0, sticky="w", pady=(6, 2))
+        var_alvo = tk.StringVar(value="celula")
+        f_alvo = tk.Frame(g, bg=COR_FUNDO); f_alvo.grid(row=2, column=1, columnspan=4, sticky="w", padx=6, pady=(6, 2))
+        for v_, t_ in (("celula", "Só as células que atendem à condição"), ("linha", "A linha inteira")):
+            tk.Radiobutton(f_alvo, text=t_, value=v_, variable=var_alvo, bg=COR_FUNDO, activebackground=COR_FUNDO,
+                           font=("Arial", 9)).pack(side="left", padx=(0, 12))
+        tk.Label(g, text="Cor:", bg=COR_FUNDO, font=("Arial", 10, "bold")).grid(row=3, column=0, sticky="w", pady=(4, 2))
+        f_cor = tk.Frame(g, bg=COR_FUNDO); f_cor.grid(row=3, column=1, columnspan=4, sticky="w", padx=6, pady=(4, 2))
+        for hex_, nome_ in CORES_CONDICIONAL:
+            rb = tk.Radiobutton(f_cor, value=hex_, variable=cond["cor"], indicatoron=0, width=3, bg=hex_,
+                                selectcolor=hex_, activebackground=hex_, relief="raised", offrelief="flat", bd=2,
+                                text=" ", font=("Arial", 8), cursor="hand2")
+            rb.pack(side="left", padx=2); _adicionar_tooltip(rb, nome_)
+        f_add = tk.Frame(corpo_c, bg=COR_FUNDO); f_add.pack(fill="x", pady=(8, 0))
+        b_add = tk.Button(f_add, text="➕ Adicionar regra", bg="#00897B", fg="white", font=("Arial", 10, "bold"))
+        b_add.pack(side="left")
+        lbl_c = tk.Label(f_add, text="", bg=COR_FUNDO, fg="#555555", font=("Arial", 9), anchor="w", justify="left",
+                         wraplength=330)
+        lbl_c.pack(side="left", padx=10, fill="x", expand=True)
+        tk.Label(corpo_c, text="Regras aplicadas (a de baixo tem prioridade):", bg=COR_FUNDO,
+                 font=("Arial", 9, "bold"), anchor="w").pack(fill="x", pady=(10, 2))
+        f_lr = tk.Frame(corpo_c, bg=COR_FUNDO); f_lr.pack(fill="x")
+        lb_r = tk.Listbox(f_lr, height=5, font=("Arial", 9), exportselection=False, activestyle="none")
+        lb_r.__dict__["_sem_traducao"] = True
+        sb_r = tk.Scrollbar(f_lr, command=lb_r.yview); lb_r.configure(yscrollcommand=sb_r.set)
+        sb_r.pack(side="right", fill="y"); lb_r.pack(side="left", fill="x", expand=True)
+        f_br = tk.Frame(corpo_c, bg=COR_FUNDO); f_br.pack(fill="x", pady=(4, 0))
+        b_rem = tk.Button(f_br, text="✖ Remover regra", font=("Arial", 9))
+        b_rem.pack(side="left")
+        b_lim = tk.Button(f_br, text="🧹 Limpar todas", font=("Arial", 9))
+        b_lim.pack(side="left", padx=6)
+        tk.Label(corpo_c, text="Números e datas como aparecem na tabela (1.234,5 · 10% · 31/12/2026). "
+                               "A linha TOTAL não é destacada.", bg=COR_FUNDO, fg="#757575", font=("Arial", 8),
+                 anchor="w", justify="left", wraplength=540).pack(fill="x", pady=(6, 0))
+
+        def _ops_chave():
+            i = cb_op.current()
+            return OPS_CONDICIONAL[i][0] if 0 <= i < len(OPS_CONDICIONAL) else "maior"
+
+        def _ao_op(_=None):
+            if _ops_chave() == "entre":
+                lbl_e.grid(row=1, column=3, padx=4); en_v2.grid(row=1, column=4, sticky="w", ipady=2)
+            else:
+                lbl_e.grid_forget(); en_v2.grid_forget()
+        cb_op.bind("<<ComboboxSelected>>", _ao_op)
+
+        def _colunas():
+            itens = [("*", _t("(todas as colunas de valores)")),
+                     (COLUNA_PRIMEIRA, _t("(1ª coluna) {1}").replace("{1}", str(self._rotulo_primeira())))]
+            itens += [(str(c), str(c)) for c in self.df_resultado.columns] if self.df_resultado is not None else []
+            return itens
+
+        def _rotulo_coluna_regra(c):
+            if c == "*": return _t("(todas as colunas de valores)")
+            if c == COLUNA_PRIMEIRA: return self._rotulo_primeira()
+            return str(c)
+
+        def _descrever(rg, qtd):
+            op = next((t for k, t in OPS_CONDICIONAL if k == rg["op"]), rg["op"])
+            vt = f"{rg['v1']} {_t('e')} {rg['v2']}" if rg["op"] == "entre" else rg["v1"]
+            nome_cor = next((n for h, n in CORES_CONDICIONAL if h == rg["cor"]), rg["cor"])
+            alvo = _t("linha inteira") if rg["alvo"] == "linha" else _t("células")
+            return f"■ {_rotulo_coluna_regra(rg['coluna'])} {_t(op)} {vt} → {alvo}, {_t(nome_cor).lower()} ({qtd})"
+
+        def _atualizar_ui():
+            try:
+                if not top.winfo_exists(): return
+            except Exception: return
+            atual = cb_col.get(); cond["colunas"] = _colunas()
+            cb_col.config(values=[t for _k, t in cond["colunas"]])
+            if atual in [t for _k, t in cond["colunas"]]: cb_col.set(atual)
+            elif cb_col.current() < 0 or not atual: cb_col.current(2 if len(cond["colunas"]) > 2 else 0)
+            lb_r.delete(0, tk.END)
+            regras = getattr(self, "_condicionais", None) or []
+            cont = getattr(self, "_cond_contagem", None) or []
+            for i, rg in enumerate(regras):
+                lb_r.insert(tk.END, _descrever(rg, cont[i] if i < len(cont) else 0))
+                try: lb_r.itemconfig(i, background=rg["cor"], foreground="#000000",
+                                     selectbackground="#455A64", selectforeground="#FFFFFF")
+                except Exception: pass
+            b_rem.config(state="normal" if regras else "disabled"); b_lim.config(state="normal" if regras else "disabled")
+
+        def _adicionar(_=None):
+            if self.df_resultado is None: return
+            i = cb_col.current()
+            if i < 0 or i >= len(cond["colunas"]):
+                lbl_c.config(text="Escolha a coluna.", fg="#C62828"); return
+            op = _ops_chave(); v1 = " ".join(var_v1.get().split()); v2 = " ".join(var_v2.get().split())
+            if not v1 or (op == "entre" and not v2):
+                lbl_c.config(text=("Informe os dois valores." if op == "entre" else "Informe o valor."), fg="#C62828")
+                (en_v2 if (op == "entre" and v1) else en_v1).focus_set(); return
+            if op in ("maior", "maior_igual", "menor", "menor_igual", "entre"):
+                n1 = _cond_numero(v1); n2 = _cond_numero(v2) if op == "entre" else n1
+                if n1 is None or n2 is None or n1[0] != n2[0]:
+                    lbl_c.config(text="Para esta condição, informe um número (ex.: 1.234,5) ou uma data (ex.: 31/12/2026).",
+                                 fg="#C62828"); return
+            rg = {"coluna": cond["colunas"][i][0], "op": op, "v1": v1, "v2": v2 if op == "entre" else "",
+                  "alvo": var_alvo.get(), "cor": cond["cor"].get()}
+            self.__dict__.setdefault("_condicionais", []).append(rg)
+            self._remover_marca_busca(); self._render_resultado(); self._atualizar_botoes_destaque()
+            cont = getattr(self, "_cond_contagem", None) or []
+            qtd = cont[-1] if cont else 0
+            if qtd:
+                txt_ = (f"Regra aplicada: {qtd} linha(s) destacada(s)." if rg["alvo"] == "linha"
+                        else f"Regra aplicada: {qtd} célula(s) destacada(s).")
+                lbl_c.config(text=txt_, fg="#2E7D32")
+            else:
+                lbl_c.config(text="Regra aplicada, mas nenhum valor atende à condição agora.", fg="#E65100")
+            _atualizar_ui(); lb_r.see(tk.END)
+            if rg["coluna"] not in ("*", COLUNA_PRIMEIRA):
+                try: self._sel_ver(-1, 1 + [str(c) for c in self.df_resultado.columns].index(rg["coluna"]))
+                except Exception: pass
+
+        def _remover(_=None):
+            s_ = lb_r.curselection()
+            regras = getattr(self, "_condicionais", None) or []
+            if not s_ or s_[0] >= len(regras):
+                lbl_c.config(text="Selecione uma regra na lista.", fg="#E65100"); return
+            regras.pop(s_[0])
+            self._render_resultado(); self._atualizar_botoes_destaque(); _atualizar_ui()
+            lbl_c.config(text="Regra removida.", fg="#555555")
+
+        def _limpar_todas():
+            if not getattr(self, "_condicionais", None): return
+            self._condicionais = []
+            self._render_resultado(); self._atualizar_botoes_destaque(); _atualizar_ui()
+            lbl_c.config(text="Todas as regras foram removidas.", fg="#555555")
+
+        def _ao_sel_regra(_=None):
+            s_ = lb_r.curselection(); regras = getattr(self, "_condicionais", None) or []
+            if not s_ or s_[0] >= len(regras): return
+            rg = regras[s_[0]]
+            k = next((j for j, cc in enumerate(cond["colunas"]) if cc[0] == rg["coluna"]), None)
+            if k is not None: cb_col.current(k)
+            j = next((j for j, (kk, _t2) in enumerate(OPS_CONDICIONAL) if kk == rg["op"]), 0)
+            cb_op.current(j); _ao_op()
+            var_v1.set(rg["v1"]); var_v2.set(rg.get("v2", "")); var_alvo.set(rg["alvo"]); cond["cor"].set(rg["cor"])
+        b_add.config(command=_adicionar); b_rem.config(command=_remover); b_lim.config(command=_limpar_todas)
+        lb_r.bind("<<ListboxSelect>>", _ao_sel_regra); lb_r.bind("<Delete>", _remover)
+        en_v1.bind("<Return>", _adicionar); en_v2.bind("<Return>", _adicionar)
+        self._cond_ui_atualizar = _atualizar_ui
+
+        tamanhos = {}
+        anim = {"id": None}
+
+        def _medir():
+            top.update_idletasks()
+            lbl_e.grid(row=1, column=3, padx=4); en_v2.grid(row=1, column=4, sticky="w", ipady=2)
+            top.update_idletasks()
+            rw_p, rh_p = corpo.winfo_reqwidth(), corpo.winfo_reqheight()
+            rw_c, rh_c = corpo_c.winfo_reqwidth(), corpo_c.winfo_reqheight()
+            fixo_w = top.winfo_reqwidth() - max(rw_p, rw_c); fixo_h = top.winfo_reqheight() - max(rh_p, rh_c)
+            tamanhos[0] = (fixo_w + rw_p, max(ALTURA_BUSCA_PESQUISA, fixo_h + rh_p))
+            tamanhos[1] = (fixo_w + max(rw_c, rw_p), fixo_h + rh_c + 12)
+            _ao_op()
+
+        def _animar(alvo, passos=12):
+            if anim["id"] is not None:
+                try: top.after_cancel(anim["id"])
+                except Exception: pass
+                anim["id"] = None
+            try:
+                top.update_idletasks()
+                w0, h0 = top.winfo_width(), top.winfo_height()
+                x0, y0 = top.winfo_x(), top.winfo_y()
+            except Exception: return
+            w1, h1 = alvo; direita = x0 + w0
+            if w0 <= 1 or h0 <= 1 or (w0, h0) == (w1, h1):
+                top.geometry(f"{w1}x{h1}+{max(0, direita - w1)}+{y0}"); return
+
+            def _passo(k):
+                t = k / passos; f = 1 - (1 - t) ** 3
+                w = int(round(w0 + (w1 - w0) * f)); h = int(round(h0 + (h1 - h0) * f))
+                try: top.geometry(f"{w}x{h}+{max(0, direita - w)}+{y0}")
+                except Exception: return
+                if k < passos: anim["id"] = top.after(15, lambda: _passo(k + 1))
+                else: anim["id"] = None
+            _passo(1)
+
+        def _ao_aba(_=None):
+            i = nb.index("current")
+            if i in tamanhos: _animar(tamanhos[i])
+            if i == 1:
+                _atualizar_ui()
+                try: en_v1.focus_set()
+                except Exception: pass
+            else:
+                try: ent.focus_set()
+                except Exception: pass
+        nb.bind("<<NotebookTabChanged>>", _ao_aba)
+
         def _fechar(_=None):
             self._remover_marca_busca()
+            self._cond_ui_atualizar = None
             try: top.destroy()
             except Exception: pass
-        fb = tk.Frame(corpo, bg=COR_FUNDO); fb.pack(fill="x", pady=(10, 0))
+        fb = tk.Frame(top, bg=COR_FUNDO); fb.pack(side="bottom", fill="x", padx=10, pady=10, before=nb)
         tk.Button(fb, text="Fechar", width=10, command=_fechar).pack(side="right")
-        b_p = tk.Button(fb, text="Próximo ▶", width=12, bg="#1976D2", fg="white", font=("Arial", 10, "bold"),
-                        command=_proximo)
-        b_p.pack(side="right", padx=6)
         ent.bind("<Return>", _proximo); top.bind("<Escape>", _fechar); top.protocol("WM_DELETE_WINDOW", _fechar)
         top.bind("<F3>", _proximo)
-        centralizar(top, self.root)
+        _atualizar_ui(); _ao_op(); _medir()
         try:
-            x = self.root.winfo_rootx() + self.root.winfo_width() - top.winfo_width() - 40
+            w_i, h_i = tamanhos[1 if aba == "condicional" else 0]
+            x = self.root.winfo_rootx() + self.root.winfo_width() - w_i - 40
             y = self.root.winfo_rooty() + 120
-            top.geometry(f"+{max(0, x)}+{max(0, y)}")
-        except Exception: pass
-        ent.focus_force(); ent.select_range(0, tk.END)
+            top.geometry(f"{w_i}x{h_i}+{max(0, x)}+{max(0, y)}")
+        except Exception: centralizar(top, self.root)
+        if aba == "condicional":
+            nb.select(1)
+        else:
+            ent.focus_force(); ent.select_range(0, tk.END)
         top._api = {"var": var, "proximo": _proximo, "ciclica": v_ciclica, "tras": v_tras, "destacar": v_dest,
-                    "status": lbl, "fechar": _fechar}
+                    "status": lbl, "fechar": _fechar, "notebook": nb, "cond_coluna": cb_col, "cond_op": cb_op,
+                    "cond_v1": var_v1, "cond_v2": var_v2, "cond_alvo": var_alvo, "cond_cor": cond["cor"],
+                    "cond_adicionar": _adicionar, "cond_remover": _remover, "cond_limpar": _limpar_todas,
+                    "cond_lista": lb_r, "cond_status": lbl_c, "cond_atualizar": _atualizar_ui, "tamanhos": tamanhos}
         return top
 
     def abrir_config_avancadas(self):
@@ -24164,7 +25822,8 @@ class TabWonApp:
         except Exception: pass
         cfg = _ler_config_ini()
         top = tk.Toplevel(self.root, bg=COR_FUNDO); top.title("Configurações avançadas")
-        top.transient(self.root); top.geometry("820x715"); top.minsize(760, 615)
+        top.transient(self.root); alt_ = min(750, top.winfo_screenheight() - 80)
+        top.geometry(f"820x{alt_}"); top.minsize(760, min(615, alt_))
         self._janela_cfg_avancada = top
         tk.Label(top, text="🛠 Configurações avançadas", font=("Arial", 14, "bold"), bg="#37474F", fg="white",
                  pady=10).pack(fill="x")
@@ -24175,7 +25834,7 @@ class TabWonApp:
         def aba(titulo):
             f = tk.Frame(nb, bg=COR_FUNDO, padx=14, pady=10); nb.add(f, text=titulo); return f
 
-        a0 = aba(" Pasta do TabWin ")
+        a0 = aba(" Geral ")
         lf0 = tk.LabelFrame(a0, text=" Pasta do TabWin ", bg=COR_FUNDO, fg=COR_CABECALHO,
                             font=("Arial", 10, "bold"), padx=10, pady=8)
         lf0.pack(fill="x")
@@ -24211,6 +25870,30 @@ class TabWonApp:
             if n > 0: lbl_tw.config(text=f"✔ {n} arquivo(s) DEF encontrado(s).", fg="#2E7D32")
             else: lbl_tw.config(text="⚠ Nenhum arquivo DEF nesta pasta.", fg="#E65100")
         var_tw.trace_add("write", _status_tw); _status_tw()
+        lf_in = tk.LabelFrame(a0, text=" Instâncias ", bg=COR_FUNDO, fg=COR_CABECALHO,
+                              font=("Arial", 10, "bold"), padx=10, pady=6)
+        lf_in.pack(fill="x", pady=(10, 0))
+        f_in = tk.Frame(lf_in, bg=COR_FUNDO); f_in.pack(anchor="w")
+        tk.Label(f_in, text="Instâncias abertas ao mesmo tempo (no máximo):", bg=COR_FUNDO,
+                 font=("Arial", 10)).pack(side="left")
+        var_inst = tk.StringVar(value=str(_limite_instancias(cfg)))
+        sp_inst = tk.Spinbox(f_in, from_=1, to=MAX_INSTANCIAS, textvariable=var_inst, width=4, font=("Arial", 10),
+                             justify="center")
+        sp_inst.pack(side="left", padx=(6, 0))
+        _adicionar_tooltip(sp_inst, "De 1 a 9 (padrão 5). Cada instância é uma consulta à parte, aberta pelo botão "
+                                    "Nova instância, no mesmo TabWon.")
+        lf_mig = tk.LabelFrame(a0, text=" Levar as configurações para outro computador ", bg=COR_FUNDO,
+                               fg=COR_CABECALHO, font=("Arial", 10, "bold"), padx=10, pady=6)
+        lf_mig.pack(fill="x", pady=(10, 0))
+        tk.Label(lf_mig, text="Exporta num arquivo ZIP as configurações, as consultas salvas, as análises salvas, as "
+                              "últimas pesquisas e as preferências dos usuários, para importar em outro computador ou "
+                              "em outra instalação do TabWon. Tabelas DBC, DBF e Parquet não entram.",
+                 bg=COR_FUNDO, fg="#555555", font=("Arial", 9), wraplength=700, justify="left").pack(anchor="w")
+        f_mig = tk.Frame(lf_mig, bg=COR_FUNDO); f_mig.pack(anchor="w", pady=(6, 0))
+        tk.Button(f_mig, text="📤 Exportar configurações...", font=("Arial", 9),
+                  command=lambda: self._exportar_configuracoes(top)).pack(side="left")
+        tk.Button(f_mig, text="📥 Importar configurações...", font=("Arial", 9),
+                  command=lambda: self._importar_configuracoes(top)).pack(side="left", padx=(6, 0))
 
         a1 = aba(" Menu e consultas ")
         V = {}
@@ -24617,6 +26300,12 @@ class TabWonApp:
                 messagebox.showwarning("Configurações avançadas", "Últimas pesquisas: informe um número de 1 a 1000.",
                                        parent=top)
                 nb.select(a1); sp_rec.focus_set(); return
+            try:
+                n_inst = int(float(var_inst.get().strip()))
+                if not 1 <= n_inst <= MAX_INSTANCIAS: raise ValueError
+            except Exception:
+                messagebox.showwarning("Configurações avançadas", "Instâncias: informe um número de 1 a 9.", parent=top)
+                nb.select(a0); sp_inst.focus_set(); return
             valores = [("menu", "editores", b("editores"), "1|0 exibe ou oculta no menu os itens de criação/edição de DEF e CNV"),
                        ("menu", "consultorSQL", b("consultorsql"), "1|0 exibe ou oculta no menu o consultor SQL"),
                        ("menu", "conversor", b("conversor"), "1|0 exibe ou oculta no menu o conversor DBF ⟺ DBC"),
@@ -24627,6 +26316,7 @@ class TabWonApp:
                        ("consultas", "excluir", b("excluir"), "1|0 exibe ou oculta no gerenciador a opção excluir"),
                        ("consultas", "privado", b("privado"), "1|0 permite salvar como privado (identificador Particular, visível só para quem criou)"),
                        ("consultas", "recentes", str(n_rec), "quantas últimas pesquisas guardar por usuário (1 a 1000)"),
+                       ("instancias", "maximo", str(n_inst), "quantas instâncias podem ficar abertas ao mesmo tempo (1 a 9)"),
                        ("exportacao", "pastatabwon", b("exportpasta"),
                         "1|0 permite salvar XLSX e CSV na pasta do TabWon e na pasta do TabWin (e subpastas); 0 = não permite"),
                        ("selecoes", "multipla", b("multipla"),
@@ -24677,6 +26367,8 @@ class TabWonApp:
                                      parent=top); return
             self._cfg = _ler_config_ini()
             _aplicar_cfg_org(self._cfg)
+            for outra in _INSTANCIAS["apps"]: outra._cfg = self._cfg
+            _atualizar_todas_barras()
             top.destroy()
             if tw_mudou: self._trocar_pasta_tabwin(tw_valor)
             if _modelo_icones_efetivo(self._cfg, self._prefs) != _ICONES["modelo"]:
@@ -24693,10 +26385,100 @@ class TabWonApp:
         centralizar(top, self.root); top.grab_set()
         top._api = {"V": V, "salvar": _salvar, "ids": txt_ids, "marcadas": marcadas, "ordem": ordem,
                     "cb_padrao": cb_padrao, "tvu": tvu, "excluir_usuarios": _excluir_usuarios, "listar": _listar_usuarios,
-                    "idioma": api_idi, "pasta_tabwin": var_tw, "recentes": var_rec, "tv_itens": tvi,
+                    "idioma": api_idi, "pasta_tabwin": var_tw, "recentes": var_rec, "instancias": var_inst,
+                    "tv_itens": tvi,
                     "listar_itens": _listar_itens, "publicar_itens": _publicar_adm, "privar_itens": _tornar_privado_adm,
                     "renomear_item": _renomear_adm, "excluir_itens": _excluir_adm, "us_itens": cb_us}
         return top
+
+    def _exportar_configuracoes(self, parent=None):
+        import zipfile
+        itens = _arquivos_configuracoes()
+        caminho = self._pedir_arquivo_exportacao(parent=parent, title="Exportar configurações", defaultextension=".zip",
+                                                 filetypes=[("ZIP", "*.zip")],
+                                                 initialfile=f"TabWon_configuracoes_{datetime.now():%Y%m%d_%H%M}.zip")
+        if not caminho: return None
+        manifesto = {"programa": "TabWon", "tipo": "configuracoes", "versao": VERSAO,
+                     "data": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usuario": _usuario_atual(),
+                     "arquivos": [arc for _p, arc in itens]}
+        tmp = caminho + ".tmp_tabwon"
+        try:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(MANIFESTO_CONFIGURACOES, json.dumps(manifesto, ensure_ascii=False, indent=1))
+                for p, arc in itens:
+                    try: z.write(p, arc)
+                    except Exception as ex: _log(f"Exportar configurações, {arc}: {ex}")
+            os.replace(tmp, caminho)
+        except Exception as ex:
+            try: os.remove(tmp)
+            except Exception: pass
+            messagebox.showerror("Exportar configurações", f"Não foi possível exportar:\n{ex}", parent=parent)
+            return None
+        messagebox.showinfo("Exportar configurações",
+                            _t("Configurações exportadas ({1} arquivo(s)):").replace("{1}", str(len(itens)))
+                            + f"\n{caminho}", parent=parent)
+        return caminho
+
+    def _importar_configuracoes(self, parent=None, caminho=None, confirmar=True):
+        import zipfile
+        if not caminho:
+            caminho = filedialog.askopenfilename(parent=parent or self.root, title="Importar configurações",
+                                                 filetypes=[("ZIP", "*.zip")], initialdir=self._pasta_exportacao_inicial())
+        if not caminho: return None
+        try:
+            with zipfile.ZipFile(caminho, "r") as z:
+                nomes = z.namelist()
+                if MANIFESTO_CONFIGURACOES not in nomes: raise ValueError("sem manifesto")
+                manifesto = json.loads(z.read(MANIFESTO_CONFIGURACOES).decode("utf-8"))
+                if manifesto.get("programa") != "TabWon" or manifesto.get("tipo") != "configuracoes":
+                    raise ValueError("manifesto inválido")
+                conteudo = {}
+                for n in nomes:
+                    if n == MANIFESTO_CONFIGURACOES or n.endswith("/"): continue
+                    if not _caminho_importacao_valido(n): continue
+                    try: quando = time.mktime(tuple(z.getinfo(n).date_time) + (0, 0, -1))
+                    except Exception: quando = 0
+                    conteudo[n] = (z.read(n), quando)
+        except Exception as ex:
+            _log(f"Importar configurações: {ex}")
+            messagebox.showerror("Importar configurações", "Este arquivo não é uma exportação de configurações do TabWon.",
+                                 parent=parent)
+            return None
+        plano = _plano_importacao(conteudo)
+        if confirmar:
+            msg = (_t("Exportado em {1} por {2} (TabWon {3}).").replace("{1}", _data_br(manifesto.get("data")))
+                   .replace("{2}", str(manifesto.get("usuario") or "?")).replace("{3}", str(manifesto.get("versao") or "?"))
+                   + "\n\n" + "\n".join(plano["resumo"]) + "\n\n"
+                   + _t("Antes de importar, o TabWon guarda uma cópia das configurações atuais.") + "\n\n"
+                   + _t("Deseja importar?"))
+            if not messagebox.askyesno("Importar configurações", msg, parent=parent): return None
+        try:
+            copia = _copia_configuracoes_atuais()
+            _aplicar_importacao(plano)
+        except Exception as ex:
+            _log(f"Importar configurações: {ex}")
+            messagebox.showerror("Importar configurações", f"Não foi possível importar:\n{ex}", parent=parent)
+            return None
+        self._cfg = _ler_config_ini()
+        _aplicar_cfg_org(self._cfg)
+        prefs = _ler_prefs_usuario()
+        apps = list(_INSTANCIAS["apps"])
+        if self not in apps: apps.append(self)
+        for app in apps:
+            app._cfg = self._cfg; app._prefs = prefs
+            try: app.carregar_logs_salvos()
+            except Exception: pass
+        _atualizar_todas_barras()
+        if confirmar:
+            messagebox.showinfo("Importar configurações",
+                                "\n".join(plano["resumo"]) + "\n\n" +
+                                _t("A cópia das configurações anteriores ficou em:") + f"\n{copia}\n\n" +
+                                _t("Cores, idioma, ícones e a pasta do TabWin passam a valer quando o TabWon for aberto de novo."),
+                                parent=parent)
+        if parent is not None:
+            try: parent.destroy()
+            except Exception: pass
+        return plano
 
     def _ato_estatistica(self, est, colunas, params, destinos, fmt):
         cols_reais = list(self.df_resultado.columns) if self.df_resultado is not None else []
@@ -24851,6 +26633,8 @@ class TabWonApp:
         f_saida = tk.Frame(dir_, bg=COR_FUNDO)
         tk.Label(f_saida, text="Nome da nova coluna:", font=("Arial", 10, "bold"), bg=COR_FUNDO).pack(anchor="w", pady=(8, 2))
         en = tk.Entry(f_saida, font=("Arial", 11), bd=2, relief="solid"); en.pack(fill="x", ipady=3)
+        cols_antes = [str(c) for c in self.df_resultado.columns]
+        var_dest = self._caixa_destacar_coluna(f_saida, anchor="w")
         fmt_widget = FormatadorFrame(f_saida, fmt_inicial={"tipo": "numero", "casas": 2, "milhar": True},
                                      tipos_permitidos=["Número", "Moeda"], titulo=" Formatação ")
         fmt_widget.pack(fill="x", pady=(6, 0))
@@ -25035,6 +26819,7 @@ class TabWonApp:
                     relatorio = ("Análise bayesiana", _relatorio_bayes(
                         df_sem, cs, p, extra[0], extra[1],
                         {k: v.reindex(df_sem.index).to_numpy(dtype=float) for k, v in saidas.items()}))
+                self._destacar_colunas_novas(cols_antes, var_dest)
                 top.destroy(); self._render_resultado(); self._render_graficos()
                 if relatorio: self._mostrar_relatorio_estat(*relatorio)
             except Exception as ex:
@@ -25138,6 +26923,8 @@ class TabWonApp:
             i += 1; nome = f"{sugestao_nome[operacao]}_{i}"
         en = tk.Entry(top, font=("Arial", 11), bd=2, relief="solid")
         en.pack(fill="x", padx=20, pady=3, ipady=4); en.insert(0, nome)
+        cols_antes = [str(c) for c in self.df_resultado.columns]
+        var_dest = self._caixa_destacar_coluna(top, anchor="w", padx=20)
         if is_diferenca:
             fmt_widget = FormatadorFrame(top, tipos_permitidos=["Data"], travar_data=True,
                                           titulo=" Formatação ")
@@ -25217,6 +27004,7 @@ class TabWonApp:
                 self._registrar_ajuste(s)
                 self._refresh_log_text_widget()
                 if "TOTAL" in self.df_resultado.index: self._recalcular_total()
+                self._destacar_colunas_novas(cols_antes, var_dest)
                 top.destroy(); self._render_resultado(); self._render_graficos()
             except Exception as ex: messagebox.showerror("Erro", str(ex), parent=(top if top.winfo_exists() else self.root))
         en.bind("<Return>", lambda e: _executar())
@@ -25241,6 +27029,8 @@ class TabWonApp:
                  bg=COR_FUNDO).pack(anchor="w", padx=30, pady=(15, 3))
         entry_nome = tk.Entry(top, font=("Arial", 11), width=50, bd=2, relief="solid")
         entry_nome.pack(padx=30, ipady=4, fill="x")
+        cols_antes = [str(c) for c in self.df_resultado.columns]
+        var_dest = self._caixa_destacar_coluna(top, anchor="w", padx=30)
         fmt_widget = FormatadorFrame(top, titulo=" Formatação ",
                                       tipos_permitidos=["Número", "Moeda", "Texto", "Data"],
                                       permitir_porcento=True, permitir_modo=True)
@@ -25343,6 +27133,7 @@ class TabWonApp:
                     f"  # criar coluna {self._rotulo_coluna(nome_nova)}")
                 self._refresh_log_text_widget()
                 if "TOTAL" in self.df_resultado.index: self._recalcular_total()
+                self._destacar_colunas_novas(cols_antes, var_dest)
                 top.destroy(); self._render_resultado(); self._render_graficos()
             except Exception as ex: messagebox.showerror("Erro", str(ex), parent=(top if top.winfo_exists() else self.root))
         tk.Button(fb, text="Cancelar", command=top.destroy, bg="#9E9E9E", fg="white",
@@ -25414,6 +27205,7 @@ class TabWonApp:
             self.df_resultado = self.df_resultado.rename(columns={atual: novo})
             if atual in self.formatos_colunas:
                 self.formatos_colunas[novo] = self.formatos_colunas.pop(atual)
+                self._mover_destaque_coluna(atual, novo)
             for g in self.graficos:
                 cfg = g.get("cfg", {})
                 if cfg.get("eixo_x") == atual: cfg["eixo_x"] = novo
@@ -25492,7 +27284,7 @@ class TabWonApp:
                 nome_col = item.split("  ", 1)[-1] if "  " in item else item
                 if nome_col in self.df_resultado.columns:
                     self.df_resultado = self.df_resultado.drop(columns=[nome_col])
-                    self.formatos_colunas.pop(nome_col, None)
+                    self.formatos_colunas.pop(nome_col, None); self._soltar_destaque_coluna(nome_col)
                     self._registrar_ajuste(self._ato_excluir_coluna(nome_col) +
                         f"  # excluir coluna \"{nome_col}\"")
             else:
@@ -25529,8 +27321,14 @@ class TabWonApp:
             if linhas_g: texto += "\n\n[Gráficos]\n" + "\n".join(linhas_g)
         return texto
 
+    def _descricao_consulta_atual(self):
+        d = getattr(self, "_desc_consulta", None)
+        if not d or not d.get("texto"): return ""
+        return d["texto"] if list(d.get("atos") or []) == list(self._atos_log_origem or []) else ""
+
     def _avisar_exigencia_arquivos(self):
         try:
+            if getattr(self, "_lote", None) or self._no_resultado(): return
             if not (self._modo_super_log_travado or self._atos_log_origem): return
             if self._dbcs_modo_rigido:
                 titulo = "Arquivos já definidos"
@@ -25549,6 +27347,13 @@ class TabWonApp:
                      bg="#1976D2", fg="white").pack(pady=12)
             tk.Label(top, text=msg, font=("Arial", 11), bg="#FFFFFF", fg="#333",
                      justify="center", wraplength=420).pack(padx=30, pady=(22, 10))
+            desc = self._descricao_consulta_atual()
+            if desc:
+                lb_d = tk.Label(top, font=("Arial", 10, "italic"), bg="#FFFFFF", fg="#555555", justify="center",
+                                wraplength=420)
+                lb_d.__dict__["_sem_traducao"] = True
+                lb_d.config(text=desc); lb_d.pack(padx=30, pady=(0, 10))
+                top._descricao = lb_d
             fb = tk.Frame(top, bg="#FFFFFF"); fb.pack(pady=(6, 18))
             btn = tk.Button(fb, text="OK", command=top.destroy, bg="#4CAF50", fg="white",
                             font=("Arial", 11, "bold"), width=12)
@@ -25599,14 +27404,14 @@ class TabWonApp:
         if not self.log_texto:
             messagebox.showwarning("Aviso", "Nenhum log para salvar."); return
         top = tk.Toplevel(self.root, bg=COR_FUNDO)
-        top.title("Salvar consulta"); top.geometry("570x355")
+        top.title("Salvar consulta"); top.geometry("600x470")
         top.transient(self.root); top.grab_set()
         top.protocol("WM_DELETE_WINDOW", top.destroy); top.bind("<Escape>", lambda e: top.destroy())
         tk.Label(top, text="💾 Salvar Consulta", font=("Arial", 14, "bold"),
                  bg=COR_FUNDO, fg="#1976D2").pack(pady=(20, 5))
         tk.Label(top, text="Dê um nome para identificar esta consulta.",
                  font=("Arial", 10), bg=COR_FUNDO, fg="#555").pack(pady=(0, 15))
-        campos_nome = _campos_nome_consulta(top)
+        campos_nome = _campos_nome_consulta(top, descricao="")
         campos_nome.pack(anchor="w", padx=40, pady=(0, 10))
         entry = campos_nome.entrada
         var_dbc = tk.BooleanVar(value=False)
@@ -25652,7 +27457,8 @@ class TabWonApp:
                                               f"\n[Ajustes]\n{ato_qtd}\n", 1)
                         else:
                             txt += f"\n\n[Ajustes]\n{ato_qtd}"
-                _anexar_consultas(_cabecalho_consulta(nome, campos_nome.privado()) + f"{txt}\n------\n")
+                _anexar_consultas(_cabecalho_consulta(nome, campos_nome.privado(), descricao=campos_nome.descricao()) +
+                                  f"{txt}\n------\n")
                 messagebox.showinfo("Sucesso", "Consulta salva." + ("\nEla é privada: só você a vê." if campos_nome.privado() else ""),
                                     parent=top)
                 self.carregar_logs_salvos(); top.destroy()
@@ -26317,6 +28123,7 @@ class TabWonApp:
                     elif isinstance(v, int): c.number_format = '#,##0'
                 if tot or (col_total is not None and ci > 1 and df.columns[ci - 1] == col_total):
                     c.fill = PatternFill("solid", fgColor="FFF2CC"); c.font = Font(bold=True)
+        self._aplicar_destaques_planilha(ws, df, cols, start_row)
         for ci in range(1, len(cols) + 1):
             ml = 10
             for ri in range(start_row, start_row + len(df) + 2):
@@ -26327,6 +28134,37 @@ class TabWonApp:
         for i, l in enumerate(self._texto_log_sem_graficos().split("\n")):
             ws.cell(row=l0 + i, column=1, value=_texto_planilha(l))
         ws.freeze_panes = f"A{start_row + 1}"
+
+    def _aplicar_destaques_planilha(self, ws, df, cols, start_row):
+        try:
+            regras = self._regras_cond_ativas(list(self.df_resultado.columns))
+            dest_col = getattr(self, "_colunas_destacadas", None) or {}
+            cols_cor = {ci: dest_col[str(cn)].lstrip("#").upper() for ci, cn in enumerate(cols, start=1)
+                        if ci > 1 and str(cn) in dest_col}
+            busca = getattr(self, "_destaques", None) or []
+            if not regras and not cols_cor and not busca: return
+            for ri, row in df.iterrows():
+                tot = str(row.iloc[0]) == "TOTAL"
+                lin = start_row + ri + 1; cor_l = None; cels = {}
+                if not tot:
+                    if regras:
+                        vals = []
+                        for k, v in enumerate(row.values):
+                            if k == 0: vals.append("" if pd.isna(v) else str(v))
+                            else: vals.append(self._valor_para_exibir(v, self.formatos_colunas.get(df.columns[k]), False))
+                        cor_l, cels = self._avaliar_cond_linha(regras, vals, contar=False)
+                    td = self._tag_destaque(row.iloc[0]) if busca else None
+                    if td:
+                        try: cor_l = busca[int(td.split("_")[1])]["cor"]
+                        except Exception: pass
+                for ci in range(1, len(cols) + 1):
+                    c = ws.cell(row=lin, column=ci)
+                    cor_f = cels.get(ci - 1) or cor_l
+                    if cor_f: c.fill = PatternFill("solid", fgColor=cor_f.lstrip("#").upper())
+                    if ci in cols_cor:
+                        negrito = bool(getattr(c.font, "b", False)) if c.font is not None else False
+                        c.font = Font(color=cols_cor[ci], bold=negrito)
+        except Exception as ex: _log(f"_aplicar_destaques_planilha: {ex}")
 
     def _mostrar_sucesso_export(self, caminho, abrir_arquivo, abrir_pasta, parent=None):
         self._registrar_baixado(caminho)
@@ -26576,6 +28414,436 @@ class TabWonApp:
         else: messagebox.showinfo("Cancelado", "A tabulação foi cancelada.")
 
 
+MAX_INSTANCIAS = 9
+INSTANCIAS_PADRAO = 5
+_INSTANCIAS = {"apps": [], "ativa": None, "grupo": None, "atalhos": set(), "encerrando": False, "t0": None}
+
+
+def _grupo_processo():
+    if not _INSTANCIAS["grupo"]: _INSTANCIAS["grupo"] = f"g{os.getpid()}t{int(time.time())}"
+    return _INSTANCIAS["grupo"]
+
+
+def _limite_instancias(cfg=None):
+    try: n = int(float((cfg or {}).get("instancias", {}).get("maximo", INSTANCIAS_PADRAO)))
+    except Exception: n = INSTANCIAS_PADRAO
+    return max(1, min(MAX_INSTANCIAS, n))
+
+
+def _pasta_sessoes():
+    p = os.environ.get("TABWON_SESSOES") or ""
+    if not p:
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        p = os.path.join(base, "TabWon", "sessoes")
+    try: os.makedirs(p, exist_ok=True)
+    except Exception: pass
+    return p
+
+
+def _travar_arquivo(caminho):
+    try: f = open(caminho, "a+b")
+    except Exception: return None
+    try:
+        if os.path.getsize(caminho) == 0:
+            f.write(b"0"); f.flush()
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except Exception:
+        try: f.close()
+        except Exception: pass
+        return None
+
+
+def _soltar_trava(f):
+    if f is None: return
+    try:
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    except Exception: pass
+    try: f.close()
+    except Exception: pass
+
+
+def _sessao_viva(ident):
+    trava = os.path.join(_pasta_sessoes(), ident + ".lock")
+    if not os.path.exists(trava): return False
+    f = _travar_arquivo(trava)
+    if f is None: return True
+    _soltar_trava(f)
+    return False
+
+
+def _ler_json_sessao(caminho):
+    try:
+        with open(caminho, "r", encoding="utf-8") as f: return json.load(f)
+    except Exception: return None
+
+
+def _gravar_json_sessao(caminho, dados):
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False)
+        f.flush()
+        try: os.fsync(f.fileno())
+        except Exception: pass
+    os.replace(tmp, caminho)
+
+
+def _apagar_sessao(ident):
+    p = _pasta_sessoes()
+    for ext in (".json", ".lock", ".json.tmp"):
+        try: os.remove(os.path.join(p, ident + ext))
+        except Exception: pass
+
+
+def _sessoes_do_disco():
+    p = _pasta_sessoes(); res = []
+    try: nomes = os.listdir(p)
+    except Exception: return res
+    for n in nomes:
+        m = re.fullmatch(r"(g[0-9A-Za-z]+)_(\d{2})\.json", n)
+        if m: res.append({"ident": n[:-5], "grupo": m.group(1), "numero": int(m.group(2)),
+                          "json": os.path.join(p, n)})
+    return res
+
+
+def _instancia_de(widget):
+    w = widget
+    if isinstance(w, str):
+        try: w = tk._default_root.nametowidget(w)
+        except Exception: w = None
+    while w is not None:
+        if isinstance(w, _JanelaInstancia): return w
+        w = getattr(w, "master", None)
+    return None
+
+
+def _app_viva(app):
+    try: return bool(app.root.winfo_exists()) and not getattr(app.root, "_fechada", False)
+    except Exception: return False
+
+
+def _janela_ativa():
+    cands = [_INSTANCIAS.get("ativa")] + list(_INSTANCIAS["apps"])
+    for app in cands:
+        try:
+            if app is not None and app.root.winfo_exists() and app.root.winfo_viewable(): return app.root
+        except Exception: pass
+    return None
+
+
+def _despachar_atalho(evento, seq):
+    jan = _instancia_de(getattr(evento, "widget", None))
+    if jan is None:
+        app = _INSTANCIAS.get("ativa")
+        jan = app.root if app is not None and isinstance(app.root, _JanelaInstancia) else None
+    if jan is None or jan._fechada: return None
+    for f in list(jan._atalhos.get(seq, ())):
+        try: r = f(evento)
+        except Exception as ex:
+            _log(f"Atalho {seq}: {ex}"); r = None
+        if r == "break": return "break"
+    return None
+
+
+def _instalar_despachante(raiz, seq):
+    if seq in _INSTANCIAS["atalhos"]: return
+    try:
+        tk.Misc.bind_all(raiz, seq, lambda e, s_=seq: _despachar_atalho(e, s_))
+        _INSTANCIAS["atalhos"].add(seq)
+    except Exception as ex: _log(f"Atalho {seq}: {ex}")
+
+
+class _JanelaInstancia(tk.Toplevel):
+    def __init__(self, raiz):
+        super().__init__(raiz)
+        self._fechada = False
+        self._atalhos = {}
+
+    def bind_all(self, sequence=None, func=None, add=None):
+        if sequence is None: return tuple(self._atalhos)
+        if func is None: return ""
+        lista = self._atalhos.setdefault(sequence, [])
+        if not add: lista.clear()
+        lista.append(func)
+        _instalar_despachante(self._root(), sequence)
+        return sequence
+
+    def unbind_all(self, sequence):
+        self._atalhos.pop(sequence, None)
+
+    def after(self, ms, func=None, *args):
+        if func is None: return super().after(ms)
+
+        def _se_aberta(*a):
+            if self._fechada: return None
+            return func(*a)
+        try: return tk.Misc.after(self._root(), ms, _se_aberta, *args)
+        except Exception: return super().after(ms, _se_aberta, *args)
+
+    def destroy(self):
+        self._fechada = True
+        try: super().destroy()
+        finally: _instancia_destruida(self)
+
+
+def _instancia_destruida(janela):
+    _INSTANCIAS["apps"] = [a for a in _INSTANCIAS["apps"] if a.root is not janela]
+    if _INSTANCIAS.get("ativa") is not None and _INSTANCIAS["ativa"].root is janela:
+        _INSTANCIAS["ativa"] = _INSTANCIAS["apps"][0] if _INSTANCIAS["apps"] else None
+    if not _INSTANCIAS["apps"] and not _INSTANCIAS["encerrando"]:
+        _INSTANCIAS["encerrando"] = True
+        try: janela._root().destroy()
+        except Exception: pass
+
+
+def _mostrar_instancia(alvo, origem=None):
+    jan = alvo.root
+    zoom = False; geo = ""
+    if origem is not None and origem is not alvo:
+        try:
+            zoom = origem.root.state() == "zoomed"
+            geo = origem.root.geometry()
+        except Exception: pass
+    try:
+        if not zoom and re.fullmatch(r"\d+x\d+[+-]-?\d+[+-]-?\d+", geo or ""): jan.geometry(geo)
+        jan.deiconify()
+        if zoom:
+            try: jan.state("zoomed")
+            except Exception: pass
+        jan.lift()
+        try: jan.focus_force()
+        except Exception: pass
+    except Exception as ex: _log(f"Instância: {ex}")
+    _INSTANCIAS["ativa"] = alvo
+    if origem is not None and origem is not alvo:
+        try: origem.root.withdraw()
+        except Exception: pass
+
+
+def _atualizar_todas_barras():
+    for app in list(_INSTANCIAS["apps"]):
+        try: app._atualizar_barras_instancias(forcar=True)
+        except Exception as ex: _log(f"Barra de instâncias: {ex}")
+
+
+def _segundos_desde_inicio_processo():
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            c, e, k, u = (wintypes.FILETIME() for _ in range(4))
+            if k32.GetProcessTimes(k32.GetCurrentProcess(), ctypes.byref(c), ctypes.byref(e), ctypes.byref(k),
+                                   ctypes.byref(u)):
+                ini = ((c.dwHighDateTime << 32) | c.dwLowDateTime) / 1e7 - 11644473600
+                return max(0.0, time.time() - ini)
+        except Exception: pass
+        return None
+    try:
+        with open(f"/proc/{os.getpid()}/stat", "r") as f: campos = f.read().rsplit(")", 1)[1].split()
+        with open("/proc/uptime", "r") as f: uptime = float(f.read().split()[0])
+        return max(0.0, uptime - int(campos[19]) / os.sysconf("SC_CLK_TCK"))
+    except Exception: return None
+
+
+MANIFESTO_CONFIGURACOES = "TabWon_exportacao.json"
+_EXT_FORA_CONFIGURACOES = (".dbc", ".dbf", ".parquet", ".lock", ".tmp", ".exe", ".dll", ".pyc")
+
+
+def _fora_das_configuracoes(nome):
+    n = str(nome).lower()
+    return n.endswith(_EXT_FORA_CONFIGURACOES) or ".tmp" in n or "tabwon_parquet" in n
+
+
+def _pasta_backup_configs():
+    return os.path.join(PASTA_DADOS, ".backups_configuracoes")
+
+
+def _arquivos_configuracoes():
+    itens = []
+    if os.path.isfile(CONFIG_INI): itens.append((CONFIG_INI, "programa/TabWon_configs.ini"))
+    padrao = {p.lower() for p in _PALETAS_PADRAO}
+    try:
+        for a in sorted(os.listdir(PASTA_CONFIGS)):
+            if a.lower().endswith(".cor") and a.lower() not in padrao and os.path.isfile(os.path.join(PASTA_CONFIGS, a)):
+                itens.append((os.path.join(PASTA_CONFIGS, a), "programa/" + a))
+    except Exception: pass
+    for nome in ("TabWon_logs.log", "TabWon_logs_sql.log", "TabWon_analises.json"):
+        p = os.path.join(PASTA_DADOS, nome)
+        if os.path.isfile(p): itens.append((p, "dados/" + nome))
+    for sub in (".usuarios", ".backups_consultas"):
+        base = os.path.join(PASTA_DADOS, sub)
+        for raiz_, _dirs, arqs in os.walk(base):
+            for a in sorted(arqs):
+                if _fora_das_configuracoes(a): continue
+                p = os.path.join(raiz_, a)
+                itens.append((p, "dados/" + os.path.relpath(p, PASTA_DADOS).replace(os.sep, "/")))
+    return itens
+
+
+def _caminho_importacao_valido(nome):
+    n = str(nome).replace("\\", "/")
+    partes = n.split("/")
+    if n.startswith("/") or ":" in n or any(p in ("", ".", "..") for p in partes) or _fora_das_configuracoes(n):
+        return False
+    if partes[0] == "programa":
+        return len(partes) == 2 and (partes[1] == "TabWon_configs.ini" or partes[1].lower().endswith(".cor"))
+    if partes[0] == "dados":
+        if len(partes) == 2: return partes[1] in ("TabWon_logs.log", "TabWon_logs_sql.log", "TabWon_analises.json")
+        return partes[1] in (".usuarios", ".backups_consultas")
+    return False
+
+
+def _data_br(texto):
+    try: return datetime.strptime(str(texto), "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+    except Exception: return str(texto or "?")
+
+
+def _sufixo_livre(nome, ocupados):
+    ocup = {_normalizar_texto(x) for x in ocupados}
+    if _normalizar_texto(nome) not in ocup: return nome
+    for k in range(2, 1000):
+        cand = f"{nome} ({k})"
+        if _normalizar_texto(cand) not in ocup: return cand
+    return nome
+
+
+def _plano_importacao(conteudo):
+    plano = {"ini": None, "consultas": [], "sql": [], "analises": [], "arquivos": [], "resumo": []}
+    txt = lambda b: b.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    if "programa/TabWon_configs.ini" in conteudo:
+        plano["ini"] = txt(conteudo["programa/TabWon_configs.ini"][0])
+        plano["resumo"].append("• " + _t("Configurações gerais (TabWon_configs.ini)"))
+    if "dados/TabWon_logs.log" in conteudo:
+        existentes = _ler_blocos_consultas()
+        vistos = {b.strip() for b in existentes}
+        repetidas = 0
+        for b in [x.strip() for x in re.split(r'\n------\s*\n', txt(conteudo["dados/TabWon_logs.log"][0])) if x.strip()]:
+            if not re.match(r'identificacao:\s*\S', b): continue
+            if b in vistos: repetidas += 1; continue
+            meta = _meta_consulta(b)
+            dono = _normalizar_texto(meta.get("privado") or "")
+            ocupados = [_meta_consulta(x)["nome"] for x in existentes + plano["consultas"]
+                        if _normalizar_texto(_meta_consulta(x).get("privado") or "") == dono]
+            nome = _nome_livre(meta["nome"], ocupados)
+            novo = b if nome == meta["nome"] else _remontar_consulta(b, nome=nome).strip()
+            plano["consultas"].append(novo); vistos.add(b)
+        plano["resumo"].append("• " + _t("{1} consulta(s) salva(s) nova(s) ({2} já existia(m))").replace(
+            "{1}", str(len(plano["consultas"]))).replace("{2}", str(repetidas)))
+    if "dados/TabWon_logs_sql.log" in conteudo:
+        vistos = {json.dumps(e, ensure_ascii=False, sort_keys=True) for e in _ler_sql_salvos()}
+        for l in txt(conteudo["dados/TabWon_logs_sql.log"][0]).splitlines():
+            try: e = json.loads(l)
+            except Exception: continue
+            if not isinstance(e, dict) or not e.get("sql"): continue
+            ch = json.dumps(e, ensure_ascii=False, sort_keys=True)
+            if ch in vistos: continue
+            vistos.add(ch); plano["sql"].append(e)
+        if plano["sql"]:
+            plano["resumo"].append("• " + _t("{1} consulta(s) SQL nova(s)").replace("{1}", str(len(plano["sql"]))))
+    if "dados/TabWon_analises.json" in conteudo:
+        try:
+            d = json.loads(txt(conteudo["dados/TabWon_analises.json"][0]))
+            lista = d.get("analises", []) if isinstance(d, dict) else d
+        except Exception: lista = []
+        atuais = _ler_analises()
+        vistos = {json.dumps(a, ensure_ascii=False, sort_keys=True) for a in atuais}
+        for a in lista:
+            if not isinstance(a, dict) or not a.get("nome"): continue
+            ch = json.dumps(a, ensure_ascii=False, sort_keys=True)
+            if ch in vistos: continue
+            vistos.add(ch)
+            dono = _normalizar_texto(a.get("privado") or "")
+            ocupados = [x["nome"] for x in atuais + plano["analises"] if _normalizar_texto(x.get("privado") or "") == dono]
+            a = dict(a); a["nome"] = _sufixo_livre(a["nome"], ocupados)
+            plano["analises"].append(a)
+        plano["resumo"].append("• " + _t("{1} análise(s) salva(s) nova(s)").replace("{1}", str(len(plano["analises"]))))
+    n_us = 0
+    for nome, (dados, quando) in sorted(conteudo.items()):
+        partes = nome.split("/")
+        if partes[0] == "programa" and nome.lower().endswith(".cor"):
+            destino = os.path.join(PASTA_CONFIGS, partes[1])
+            if not os.path.exists(destino): plano["arquivos"].append((destino, dados))
+        elif partes[0] == "dados" and len(partes) > 2:
+            destino = os.path.join(PASTA_DADOS, *partes[1:])
+            if partes[1] == ".backups_consultas":
+                if not os.path.exists(destino): plano["arquivos"].append((destino, dados))
+            else:
+                try: local = os.path.getmtime(destino) if os.path.exists(destino) else None
+                except Exception: local = None
+                if local is None or quando > local + 2:
+                    plano["arquivos"].append((destino, dados)); n_us += 1
+    plano["resumo"].append("• " + _t("{1} arquivo(s) de preferências e últimas pesquisas dos usuários").replace(
+        "{1}", str(n_us)))
+    return plano
+
+
+def _copia_configuracoes_atuais():
+    import zipfile
+    pasta = _pasta_backup_configs()
+    os.makedirs(pasta, exist_ok=True); _ocultar_pasta(pasta)
+    destino = os.path.join(pasta, f"TabWon_configuracoes_antes_da_importacao_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}.zip")
+    itens = _arquivos_configuracoes()
+    manifesto = {"programa": "TabWon", "tipo": "configuracoes", "versao": VERSAO,
+                 "data": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usuario": _usuario_atual(),
+                 "arquivos": [arc for _p, arc in itens]}
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(MANIFESTO_CONFIGURACOES, json.dumps(manifesto, ensure_ascii=False, indent=1))
+        for p, arc in itens:
+            try: z.write(p, arc)
+            except Exception as ex: _log(f"Cópia das configurações, {arc}: {ex}")
+    try:
+        copias = sorted(f for f in os.listdir(pasta) if f.lower().endswith(".zip"))
+        for f in copias[:-10]: os.remove(os.path.join(pasta, f))
+    except Exception: pass
+    return destino
+
+
+def _aplicar_importacao(plano):
+    if plano.get("ini") is not None:
+        texto = plano["ini"]
+        m = re.search(r"(?im)^\s*tabwin\s*=\s*([^#\n]*)", texto)
+        importada = (m.group(1).strip() if m else "")
+        if importada and not os.path.isdir(_caminho_pasta_tabwin(importada)):
+            local = ""
+            try:
+                with open(CONFIG_INI, "r", encoding="utf-8-sig") as f:
+                    m2 = re.search(r"(?im)^\s*tabwin\s*=\s*([^#\n]*)", f.read())
+                    local = m2.group(1).strip() if m2 else ""
+            except Exception: pass
+            texto = _ini_definir(texto, "pastas", "tabwin", local)
+        tmp = CONFIG_INI + ".tmp_tabwon"
+        with open(tmp, "w", encoding="utf-8", newline="\r\n") as f: f.write(texto.replace("\r\n", "\n"))
+        os.replace(tmp, CONFIG_INI)
+    if plano.get("consultas"):
+        _anexar_consultas("".join(b.strip() + "\n------\n" for b in plano["consultas"]))
+    if plano.get("sql"):
+        _gravar_sql_salvos(_ler_sql_salvos() + list(plano["sql"]))
+    if plano.get("analises"):
+        novas = list(plano["analises"])
+        _alterar_analises(lambda itens: itens + novas)
+    for destino, dados in plano.get("arquivos", []):
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        tmp = destino + ".tmp_tabwon"
+        with open(tmp, "wb") as f: f.write(dados)
+        os.replace(tmp, destino)
+    for pasta in (PASTA_USUARIOS, PASTA_BACKUP_CONSULTAS):
+        if os.path.isdir(pasta): _ocultar_pasta(pasta)
+
+
 def _avisar_loader():
     nome = os.environ.pop("TABWON_LOADER_EVENTO", "")
     if not nome or os.name != "nt": return
@@ -26591,13 +28859,22 @@ def _avisar_loader():
 
 
 if __name__ == "__main__":
-    root = None
+    raiz = None; janela = None
+    t_janela = time.time()
     try:
-        root = tk.Tk()
-        app = TabWonApp(root)
-        root.update_idletasks()
+        raiz = tk.Tk()
+        raiz.withdraw()
+        janela = _JanelaInstancia(raiz)
+        app = TabWonApp(janela)
+        janela.update_idletasks()
     finally:
         _avisar_loader()
-    try: root.lift(); root.focus_force()
+    try: janela.lift(); janela.focus_force()
     except Exception: pass
-    root.mainloop()
+    try:
+        _desde = _segundos_desde_inicio_processo()
+        _log(f"Abertura: módulos {t_janela - _T0_MODULO:.1f} s · janela {time.time() - t_janela:.1f} s"
+             + (f" · total desde o início do processo {_desde:.1f} s" if _desde is not None else ""))
+    except Exception: pass
+    threading.Thread(target=_tarefas_depois_de_abrir, daemon=True).start()
+    raiz.mainloop()

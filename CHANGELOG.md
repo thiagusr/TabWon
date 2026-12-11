@@ -6,6 +6,32 @@ programa, em *⚙ → Novidades da versão*. Baixe somente das fontes oficiais:
 
 ---
 
+## 1.00.6 — 10/12/2026
+
+- Ao fechar o Conversor DBF ⟺ DBC, a lista de Arquivos da tela de seleção é atualizada sozinha com os DBC criados, renomeados ou excluídos, e os que estavam selecionados continuam selecionados.
+- Consultas salvas com descrição (opcional, até 300 caracteres): ela aparece ao passar o mouse sobre a consulta nas listas (Consultas salvas, Gerenciar e Consultas em lote), abaixo da lista no Gerenciar e, em itálico, no aviso de quantos arquivos a consulta exige. A descrição é escrita ao salvar e pode ser alterada em Gerenciar → Editar.
+- Tabela de resultados pelo teclado: as setas movem a célula selecionada (com Shift, aumentam a seleção; com Ctrl, vão até a borda), Home e End vão para a primeira e a última linha (com Ctrl, para a primeira e a última célula), e Page Up e Page Down rolam uma tela.
+- Buscar na tabela (Ctrl+F) com as abas Pesquisa e Condicional. Na Condicional, escolha a coluna (ou todas), a condição (maior, maior ou igual, menor, menor ou igual, igual, diferente, entre ou contém o texto), o valor e a cor, e se destaca só as células que atendem ou a linha inteira. As regras ficam numa lista, para remover uma a uma ou todas, e "Limpar destaques" e "Subir destacados" também valem para elas.
+- Destacar coluna: as janelas que criam colunas (Funções, Estatística, Operações e Adicionar coluna) têm a opção "Destacar coluna", desmarcada, que mostra o texto da coluna nova em outra cor (roxo, azul, verde…, também no modo escuro). Com o botão direito no nome da coluna, ou segurando o clique nele, dá para destacar ou remover o destaque; a letra da coluna fica colorida, e o destaque entra no superlog.
+- Ao salvar o resultado em XLSX, as cores dos destaques (linhas da busca, regras condicionais e colunas destacadas) vão junto.
+- Configurações avançadas: a janela abre com 750 px de altura (em telas mais baixas, com a maior altura que cabe).
+- A lista de Consultas salvas abre 35 px mais larga e, quando há muitas consultas, 50 px mais alta; o campo Arquivo DEF ficou cerca de 20 px mais estreito.
+- Buscar na tabela abre com 230 px de altura na aba Pesquisa (o botão Próximo fica ao lado do campo Buscar e o botão Fechar fica sempre visível) e cresce com uma animação suave ao clicar em Condicional (e diminui ao voltar).
+- As colunas e células destacadas acompanham a rolagem da tabela sem atraso em relação às outras linhas.
+- A barra de ferramentas da tela de resultados tem a mesma altura da barra da tela de seleção, e Exportar, Operações e Formatar não estão mais em negrito.
+- Se o TabWon for encerrado sem ser fechado normalmente (falta de luz, por exemplo), ao abri-lo de novo aparece o aviso Consulta recuperada, que oferece reabrir onde parou: todas as instâncias que estavam tabuladas ou com uma seleção voltam, cada uma na sua instância, inclusive as que estavam atrás de outra aba, com os ajustes, gráficos e destaques. Ao fechar normalmente, o aviso não aparece.
+- Instâncias: o botão Nova instância, ao lado de Baixados, abre outra consulta à parte no mesmo TabWon, sem abrir o programa de novo e sem fechar a atual (até 5 por padrão, de 1 a 9 nas Configurações avançadas). As abas Instância 01, Instância 02…, da mesma altura dos outros botões, trocam de uma para outra no mesmo lugar e tamanho, e o × de cada aba pergunta só se deseja fechar aquela instância. Ao fechar a janela, o TabWon pergunta se fecha só a instância atual ou todas, e em Fechar todas confirma antes.
+- Consultas em lote, com uma planilha para cada consulta num só arquivo: as planilhas se chamam 01_Plan, 02_Plan…, o Índice tem só Nº, DBC e Planilha (com link para cada planilha), há um Comentário opcional de até 500 caracteres que aparece no alto do Índice, e o resumo final oferece abrir o arquivo.
+- Consultas em lote: o aviso de que a consulta exige um número exato de arquivos não aparece mais no meio do lote quando cada DBC vira uma tabulação.
+- Configurações avançadas → Geral: Exportar e Importar configurações num arquivo ZIP, para levar a outro computador ou outra instalação as configurações, as consultas salvas, as análises salvas, as últimas pesquisas e as preferências dos usuários (sem tabelas DBC, DBF ou Parquet). A importação junta as consultas e análises que ainda não existem e, antes, guarda uma cópia das configurações atuais.
+- A tela de abertura mostra "Tabulador de Código Aberto para os dados do SUS".
+- O Relatório de problema traz o tempo de abertura do TabWon (módulos, janela e total desde o início) e o tempo de carga das bibliotecas de dados, para ajudar a encontrar lentidões.
+- Abertura mais rápida: a janela aparece antes de carregar as bibliotecas de dados (pandas, pyarrow e openpyxl), que passam a carregar em segundo plano; os ícones são recortados sem decodificar a folha inteira; e a limpeza e a migração do cache Parquet saíram da abertura.
+- Tabulação mais rápida: os códigos de linha, coluna e seleções são convertidos pelo CNV uma vez para cada valor distinto, e não registro por registro.
+- Pastas da rede sem permissão para excluir arquivos: uma trava antiga que não pode ser apagada não faz mais o TabWon esperar 15 segundos a cada gravação do índice do cache ou das consultas salvas.
+
+---
+
 ## 1.00.5 — 08/12/2026
 
 - Busca nos resultados (Ctrl+F): a célula encontrada fica destacada e visível na hora, também ao rolar a tabela, e a busca só abre na tela de resultados; com Destacar linhas, a linha encontrada já aparece com a cor do destaque.

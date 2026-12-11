@@ -5,7 +5,7 @@
 <h3 align="center">Tabulador Livre de dados do SUS</h3>
 
 <p align="center">
-  Versão 1.00.5 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
+  Versão 1.00.6 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
 </p>
 
 ---
@@ -58,7 +58,7 @@ existiria.
 
 ### Fase de testes e versão oficial
 
-O TabWon está na **versão 1.00.5, em fase de testes**. Antes da versão oficial, o programa passa
+O TabWon está na **versão 1.00.6, em fase de testes**. Antes da versão oficial, o programa passa
 por **três etapas de testes**, cada uma com um número mínimo de pessoas:
 
 |Etapa|Testadores (mínimo)|Objetivo|
@@ -114,15 +114,20 @@ todos os usuários.
 `;` (ou uma coluna copiada do Excel) para marcar todos de uma vez.
 * **Copiar só o que precisa:** selecione um trecho da tabela de resultados, como no Excel, e copie
 com Ctrl+C em texto tabulado, pronto para colar numa planilha (Ctrl+Shift+C copia junto os
-títulos das colunas).
+títulos das colunas). As setas, Home, End, Page Up e Page Down navegam pela tabela.
+* **Destaques:** na busca (Ctrl+F), a aba **Condicional** pinta células ou linhas pelo valor (maior,
+menor, igual, diferente, entre ou contém o texto), como a formatação condicional do Excel, e
+**Destacar coluna** mostra uma coluna com o texto em outra cor. As cores vão junto para o XLSX.
 * **Superlog:** grava a consulta com **todos os ajustes** feitos no resultado (colunas, operações,
 formatos, gráficos) e refaz tudo com um clique.
 * **Últimas pesquisas:** guarda sozinho as 100 últimas tabulações (quantidade ajustável) e as
 reabre direto no resultado.
-* **Consultas salvas** com identificador por equipe, cópia de segurança automática e
+* **Consultas salvas** com identificador por equipe, descrição (aparece ao passar o mouse), cópia de
+segurança automática e
 **consultas em lote** passo a passo: marque as consultas, escolha os DBC das que não têm, junte os DBC ou
 trate cada DBC como uma consulta e grave em XLSX com log (um arquivo ou uma planilha por consulta), CSV sem
-log ou TXT alinhado com log, com os nomes `01_nome`, `02_nome`…. Podem ser **privadas** (identificador Particular,
+log ou TXT alinhado com log, com os nomes `01_nome`, `02_nome`… (num arquivo só, as planilhas `01_Plan`,
+`02_Plan`… e um Índice com links e um comentário opcional). Podem ser **privadas** (identificador Particular,
 visíveis só para quem criou), publicadas depois ou compartilhadas como cópia com outro usuário.
 * **Análises cruzadas:** ligue campos de vários DBF arrastando um até o outro, como no Access,
 monte as condições numa lista legível, edite o SQL e aplique-o de volta no diagrama, desfaça e refaça,
@@ -146,6 +151,12 @@ os arquivos são salvos fora da pasta do TabWon (a sugestão é a pasta Download
 organização.
 * **Interface** em português, inglês e espanhol; modos claro, escuro e automático; 10 paletas e
 20 modelos de ícones; personalização por usuário.
+* **Instâncias:** o botão **Nova instância** abre outra consulta à parte no mesmo TabWon, sem fechar a
+atual (até 5 por padrão, ajustável), com abas **Instância 01**, **Instância 02**… para trocar entre elas ou fechá-las.
+* **Recuperação:** se o TabWon for encerrado sem ser fechado (falta de luz, por exemplo), ao abri-lo
+de novo ele oferece voltar para onde você estava: a seleção ou o resultado com os ajustes.
+* **Levar para outro computador:** exporte e importe num ZIP as configurações, as consultas e análises
+salvas, as últimas pesquisas e as preferências dos usuários (sem DBC, DBF ou Parquet).
 * **Menu ⚙** em grupos, com tecla de atalho Ctrl+Shift em todos os itens (Ctrl+Shift+M abre o menu).
 * **Pasta do TabWin compartilhada:** DEFs, consultas salvas, últimas pesquisas e preferências
 de cada usuário ficam na pasta do TabWin, que pode ser da rede. Com o TabWon instalado em cada
