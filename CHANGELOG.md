@@ -6,6 +6,28 @@ programa, em *⚙ → Novidades da versão*. Baixe somente das fontes oficiais:
 
 ---
 
+## 1.00.7 — 13/12/2026
+
+- Guias: as instâncias passaram a se chamar Guia 1, Guia 2, Guia 3…, e o botão Nova guia fica oculto quando o limite nas Configurações avançadas é 1.
+- Quando as abas das guias não cabem na barra, aparece um único botão com o nome da guia atual, que abre a lista de todas as guias, com a atual marcada, para trocar de guia ou fechá-la.
+- Com a janela reduzida, as guias ficam na mesma linha dos botões Baixados e Nova consulta (↵), sem quebrar para baixo.
+- Calculadora na tela de resultados (botão antes de Buscar, com ícone próprio): digite os valores ou dê dois cliques numa célula para enviar o valor; tem %, ÷, ×, −, +, =, vírgula, limpar, apagar (Backspace), memória (MC, MR, M+ e M−) e copiar o valor, e só aparece na tela de resultados.
+- Durante a tabulação aparece a frase "Tabulador de código aberto para dados do SUS.".
+- A lista de Consultas salvas e o Gerenciar já abrem atualizados quando outro usuário salvou, editou ou excluiu uma consulta com o TabWon aberto.
+- Ao selecionar mais de um Incremento com uma Coluna escolhida, a Coluna passa sozinha para "Não ativa".
+- Os botões da barra da tela de resultados têm a mesma altura dos botões da tela de seleção, sem a pequena margem que sobrava embaixo.
+- Os botões não usam mais o cursor de mãozinha.
+- O ícone do TabWon aparece em todas as janelas (inclusive no Conversor DBF ⟺ DBC e no Gerenciar Consultas Salvas), na barra de tarefas e no Gerenciador de Tarefas do Windows: o ícone é aplicado a cada janela ao abrir, e o arquivo de ícone foi refeito no formato clássico, com todos os tamanhos.
+- Enquanto o Conversor DBF ⟺ DBC está aberto, a janela principal fica bloqueada, como nas outras janelas de configuração.
+- Na tabela de resultados, as células selecionadas mantêm as cores intercaladas das linhas, num tom de azul mais escuro nas linhas alternadas.
+- Abertura rápida pela rede: com o TabWon numa pasta da rede, ele copia em segundo plano, sem avisar, as dependências do programa para uma pasta oculta do usuário (TabWon_dependencias) e passa a abrir por ela; atualizações, inclusões e exclusões na rede são reproduzidas sozinhas, e sem espaço em disco a cópia não é feita. Opção "Abertura rápida: copiar dependências para o computador do usuário" em Configurações avançadas → Geral, marcada por padrão.
+- Cache Parquet com compressão Zstd nível 3 (TabWonDBC 2.3): arquivos cerca de um terço menores que os do Snappy, com leitura quase tão rápida. Em Configurações avançadas → Geral → Cache Parquet dá para escolher Zstd (níveis 1 a 22), Snappy, LZ4_RAW, Gzip (1, 6 ou 9) ou Brotli (0 a 11); o cache já existente continua válido.
+- Zip em duas versões: Completo, com tudo, e Mini, bem menor, com tudo menos a pasta TabWon_dependencias, para atualizar uma pasta que já tem o TabWon.
+- Compartilhar atalho, em Configurações avançadas → Geral: mostra o caminho completo da pasta do TabWon na rede e a letra da unidade mapeada e, com o nome ou o IP de outro computador, cria na Área de Trabalho do usuário escolhido o atalho TabWon com o ícone, o mapeamento da unidade (quando houver) e a cópia das dependências; no próximo logon do usuário, o atalho é refeito no próprio computador dele, na Área de Trabalho que ele usa.
+- Configurações avançadas: o botão Salvar globalmente grava sem fechar a janela e mostra "Configurações salvas para todos os usuários"; o Fechar avisa quando há alterações não salvas; em Guias, só é possível digitar números.
+
+---
+
 ## 1.00.6 — 10/12/2026
 
 - Ao fechar o Conversor DBF ⟺ DBC, a lista de Arquivos da tela de seleção é atualizada sozinha com os DBC criados, renomeados ou excluídos, e os que estavam selecionados continuam selecionados.

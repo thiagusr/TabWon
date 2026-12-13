@@ -1,6 +1,6 @@
 TabWon — Help Guide
 
-Version: 1.00.6
+Version: 1.00.7
 
 
 === About this guide
@@ -314,9 +314,11 @@ table. It can be:
 you want with Ctrl+click. In that case, the table has one result column
 for each increment (including "Frequencia").
 
-*With an active Column*, the Increment accepts *only one selection*
-(any of them): "Frequencia" counts the records and a numeric variable
-adds up the values at each row and column crossing.
+*With an active Column*, the Increment accepts *only one selection* (any
+of them): "Frequencia" counts the records and a numeric variable adds up
+the values at each row and column crossing. If a Column is chosen and
+you select more than one increment, the Column switches to *Not active*
+by itself.
 
 *Example:* if you choose "Valor" in Increment, each cell of the table
 shows the sum of the values, not the count.
@@ -540,7 +542,8 @@ In the top bar of the result you find:
      percentage and difference between dates (📅);
   e) *ƒ* — Functions (Ctrl+M);
   f) *Ø* — Statistics;
-  g) *🔎* — Find in table (Ctrl+F), right after redo;
+  g) *🖩* and *🔎* — Calculator (see the *Calculator* section) and Find in
+     table (Ctrl+F), right after redo;
   h) *📊* — creates a chart (Ctrl+G);
   i) *Format* — buttons to add column, edit/move columns, delete
      rows/columns and details (Ctrl+D);
@@ -745,6 +748,31 @@ to see its values and use *✖ Remove rule* or *🧹 Clear all*. The TOTAL
 row is not highlighted. *✖ Clear highlights* and *⬆ Move highlighted up*
 also work for the rules, and the colors are kept when saving to XLSX.
 The rules last until the next tabulation.
+
+
+=== Calculator
+
+The *🖩 Calculator* button, in the results screen bar, right before *🔎
+Find*, opens a simple calculator, like the Windows one. It only appears
+and only works on the results screen: when you go back to the selection,
+it closes by itself.
+
+Type the values on the keyboard or click the keys. *Double-clicking a
+cell* of the table sends its value to the calculator, which opens by
+itself if it is closed.
+
+  a) *%*, *÷*, *×*, *−*, *+* and *=* — the usual operations; *%* after +
+     or − calculates the percentage of the first value (200 + 10% =
+     220);
+  b) *,* — decimal comma (the numeric keypad point also works);
+  c) *CE* (Delete) clears the entry, *C* (Esc) clears everything and *⌫*
+     (Backspace) deletes the last digit;
+  d) *¹⁄ₓ*, *x²*, *²√x* and *±* — reciprocal, square, square root and
+     sign change;
+  e) *MC*, *MR*, *M+* and *M−* — clear, recall, add to and subtract from
+     memory; a blue *M* shows that a value is stored;
+  f) *📋 Copy* (Ctrl+C) — copies the display value, without thousands
+     separator; Ctrl+V pastes a number.
 
 
 === Chart: available types
@@ -964,6 +992,10 @@ names stay aligned, whatever the letter.
 
 Edit and delete can be hidden in the Advanced settings.
 
+The *Saved queries* list and *Manage* are checked every time they open:
+if another user saved, edited or deleted a query while your TabWon was
+open, the list already appears up to date.
+
 
 === Private and shared queries
 
@@ -1109,6 +1141,15 @@ fingerprint of each DBC already checked and only computes it again if
 the date/time or the size of the DBC changes. So tabulating the same
 DBCs again reads only the Parquet, which makes a difference when the
 DBCs are on the network.
+
+*Cache compression:* the Parquet files are written by TabWonDBC with the
+compression chosen in *Advanced settings → General → Parquet cache*. The
+default is *Zstd level 3*, with files about a third smaller than the
+Snappy ones of previous versions and almost as fast to read, which helps
+a lot with the cache in a network folder. There are also *Snappy*,
+*LZ4_RAW* (the fastest reading, larger files), *Gzip* and *Brotli*
+(small files, slower writing). The choice applies to DBC files converted
+from now on; the existing cache remains valid and is read normally.
 
 *To clear the cache manually:* delete the *TabWon_parquet* folder. The
 next time you tabulate, TabWon rebuilds the cache from scratch.
@@ -1260,11 +1301,16 @@ Colors tab).
 *Shift + click on ⚙* opens the global settings, saved in
 *TabWon_configs.ini* and valid for all users of the installation:
 
-  a) *General* — the *TabWin folder*, with the DEFs, CNVs, saved
-     queries and user preferences (see the *TabWin folder* section); how
-     many *instances* can be open at the same time (default 5, 1 to 9);
-     and *Export* or *Import settings* (see the *Take the settings to
-     another computer* section);
+  a) *General* — the *TabWin folder*, with the DEFs, CNVs, saved queries
+     and user preferences (see the *TabWin folder* section); how many
+     *tabs* can be open at the same time (default 5, 1 to 9, digits
+     only; with 1, the *New tab* button is hidden); *Fast startup* (see
+     the *Fast startup over the network* section); the full path of the
+     TabWon folder and the mapped drive letter, with the *Share
+     shortcut* button (see the *Share shortcut* section); the *Parquet
+     cache compression* (see the *DBC cache* section); and *Export* or
+     *Import settings* (see the *Take the settings to another computer*
+     section);
   b) *Menu and queries* — show or hide in the menu the DEF and CNV
      editors, the SQL Consultant, the converter, *View DBF structure*
      and *Cross analyses* (and allow or not network folders in the
@@ -1283,7 +1329,9 @@ Colors tab).
      delete. These actions take effect immediately;
   f) *Language* — available languages and default language.
 
-Click "💾 Save to INI" to save.
+Click *💾 Save globally* to save: the window stays open and shows
+*Settings saved for all users*. With *Close*, if there is any change not
+yet saved, TabWon warns that it will be lost before closing.
 
 TabWon creates *TabWon_configs.ini* on the first run, if it does not
 exist: the installer and the portable zip do not include this file, so
@@ -1375,8 +1423,9 @@ a normal TabWon tabulation.
 
 === DBF ⟺ DBC Converter
 
-The *⟺ DBF ⟺ DBC Converter* (⚙ menu) lists the files in the data
-folders listed in line A of the DEFs in the TabWin folder:
+The *⟺ DBF ⟺ DBC Converter* (⚙ menu), which locks the main window while
+it is open, lists the files in the data folders listed in line A of the
+DEFs in the TabWin folder:
 
   a) *DBF → DBC* compresses into the DATASUS format; *DBC → DBF*
      unpacks. The converted file stays in the same folder as the
@@ -1556,25 +1605,97 @@ DEF or files not found), with the *📄 Open the file* (when a single file is
 created) and *📂 Open the folder* buttons, and the selection screen returns
 to how it was before opening the batch.
 
-=== Instances
+=== Tabs
 
-The *New instance* button, on the right of the bar (next to *⬇
-Downloads*), opens another query apart in the same TabWon, without
-opening the program again and without closing the current one: each
-instance has its own selection, result, adjustments and charts. By
-default, up to 5 can be open; the number (1 to 9) is set in *Advanced
-settings → General*.
+The *New tab* button, on the right of the bar (next to *⬇ Downloads*),
+opens another separate query in the same TabWon, without opening the
+program again and without closing the current one: each tab has its own
+selection, result, adjustments and charts. By default, up to 5 can be
+open; the number (1 to 9) is set in *Advanced settings → General*. With
+1, the *New tab* button is hidden.
 
-With more than one open, the tabs *Instance 01*, *Instance 02*… appear (on
-narrow screens, just *01*, *02*…). Click a tab to go to that instance,
-which appears in the same place and size as the current window, and the
-*×* on the tab to close it: TabWon only asks whether to close that
-instance.
+With more than one open, the tabs *Tab 1*, *Tab 2*… appear. Click a tab
+to go to it, which appears in the same place and size as the current
+window, and click the tab's *×* to close it: TabWon only asks whether
+you want to close that tab.
 
-When you close the window with more than one instance open, TabWon asks
-whether to *Close only* the current instance or *Close all*; with *Close
-all*, it also confirms whether you really want to close TabWon. Opening
-TabWon.exe again still opens a separate TabWon, with its own instances.
+When the tabs do not fit in the bar (narrow window or many tabs), a
+single button with the current tab name appears (*Tab 2 ▾*, for
+example). It opens the list of all tabs, with the current one checked,
+to go to another one or close the current one. With a smaller window,
+the tabs stay on the same row as the *⬇ Downloads* and *New query* (↵)
+buttons.
+
+When you close the window with more than one tab open, TabWon asks
+whether to *Close only* the current tab or *Close all*; with *Close
+all*, it still confirms that you really want to close TabWon. Opening
+TabWon.exe again still opens a separate TabWon, with its own tabs.
+
+
+=== Fast startup over the network
+
+When TabWon is in a network folder, opening the program means reading
+hundreds of files of the *TabWon_dependencias* folder over the network,
+which can be slow. With the option *Fast startup: copy the dependencies
+to the user's computer* (in *Advanced settings → General*, checked by
+default), TabWon copies these files, in the background and silently, to
+a hidden user folder on this computer (*TabWon_dependencias*, inside
+*%LOCALAPPDATA%\TabWon*). On the next starts, *TabWon.exe* opens the
+program from this copy, much faster.
+
+The settings, saved queries, DEFs, CNVs and DBCs are still read from the
+network folder: only the program files are copied. When the network
+TabWon is updated, or when files are added or removed there, the copy is
+redone by itself; until it is ready, TabWon opens from the network, as
+before.
+
+Before copying, TabWon checks the free disk space: if there is not
+enough, it simply does not copy, without warning. If a computer rule
+prevents the copy from opening, TabWon goes back to opening from the
+network and does not try again until the next version. With TabWon in a
+folder of the computer itself, nothing is copied. Unchecking the option
+deletes the copies on the next starts.
+
+
+=== Share shortcut
+
+In *Advanced settings → General*, next to the path of the TabWon folder
+on the network and the drive letter mapped on this computer, the *Share
+shortcut* button prepares TabWon for a user of another computer on the
+network, without leaving your desk.
+
+Type the name or IP of the computer and click *Find users*. TabWon lists
+the users of that computer, with the date of last use. Choose one and
+click *Create shortcut*. TabWon then:
+
+  a) creates the drive mapping (for example, *T:*) to the same network
+     folder, when TabWon is used through a mapped drive; the mapping
+     takes effect at the user's next logon, if the user does not have
+     that drive yet;
+  b) creates the *TabWon* shortcut, with the icon, on the user's
+     Desktop, pointing to the *TabWon.exe* on the network; at the user's
+     next logon, after the drive mapping, the shortcut is recreated on
+     the user's own computer, with the icon and on the Desktop they use
+     (including the OneDrive one);
+  c) copies the dependencies to the user's computer, as in *Fast
+     startup*, so that the first start is already fast (if the option is
+     checked and there is disk space).
+
+You need administrator permission on the other computer and network
+access to its *C$* folder. Without it, or with the computer turned off
+or off the network, TabWon shows: *You do not have sufficient network
+permissions to use this function or the target computer is disconnected
+from the network.*
+
+
+=== Installer and Complete and Mini zips
+
+TabWon is published as one installer (*TabWon_<version>_instalador.exe*)
+and two zips. The *Complete* zip has everything. The *Mini* zip is much
+smaller: it has everything except the *TabWon_dependencias* folder, and
+is meant to update a folder that already has TabWon. If TabWon does not
+start after using the Mini zip, extract the Complete zip over it.
+
 
 === Query in progress after an unexpected shutdown
 
@@ -1588,9 +1709,9 @@ notice asks whether you want to reopen where you left off. With *Yes,
 reopen*,
 TabWon goes back to where you were: to the selection, or it tabulates
 again and reapplies the adjustments and highlights. With *No*, it goes on
-normally. If several instances were tabulated or had a selection, all
-of them reopen, each in its own instance, including those that were
-behind another tab.
+normally. If several tabs were tabulated or had a selection, all of them
+reopen, each in its own tab, including those that were behind another
+tab.
 
 When you close TabWon normally, nothing is kept and the notice does not
 appear.

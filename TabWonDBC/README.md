@@ -25,6 +25,8 @@ O repositório permite consultar o código-fonte, acompanhar o desenvolvimento, 
 
 > **Novidade da versão 2.2:** o comando `--testar` verifica a integridade de um ou mais arquivos `.dbc` **sem gerar arquivos de saída**. Ele confere o **CRC-32** e o **tamanho esperado dos registros descompactados**, emitindo `OK` ou `FALHA` para cada arquivo. Veja a [seção 5.7](#57-verificar-a-integridade-de-arquivos-dbc-versão-22).
 
+> **Novidade da versão 2.3:** a compressão do Parquet passou a ser configurável com `--compressao` e `--nivel`: **Zstd** (padrão, nível 3), **Snappy**, **LZ4_RAW**, **Gzip** e **Brotli**. Com o padrão Zstd 3, os arquivos ficam cerca de um terço menores que com o Snappy das versões anteriores, com gravação e leitura quase tão rápidas. Veja a [seção 5.8](#58-compressão-do-parquet-versão-23).
+
 ## Sumário
 
 - [1. Guia rápido: compilar e usar no Windows](#1-guia-rápido-compilar-e-usar-no-windows)
@@ -103,7 +105,7 @@ Se aparecer um aviso de que a pasta já existe, você poderá continuar normalme
 
 **Importante:** não deixe os arquivos em uma subpasta adicional criada durante a extração (por exemplo, `C:\TabWonDBC\TabWonDBC-main\`). Se isso acontecer, mova os arquivos do projeto para `C:\TabWonDBC` antes de continuar.
 
-### Passo 4 — Conferir os 10 arquivos do projeto
+### Passo 4 — Conferir os 12 arquivos do projeto
 
 Digite:
 
@@ -111,14 +113,16 @@ Digite:
 dir /b
 ```
 
-Antes de compilar, a distribuição descrita nesta documentação deve apresentar estes **10 arquivos** na pasta principal:
+Antes de compilar, a distribuição descrita nesta documentação deve apresentar estes **12 arquivos** na pasta principal:
 
 ```text
 AVISO.md
 Blast.cs
 Columns.cs
+Compressao.cs
 Converter.cs
 Dbf.cs
+DbfDbc.cs
 LICENSE
 Parquet.cs
 Program.cs
@@ -140,7 +144,7 @@ dotnet restore
 dotnet publish -c Release
 ```
 
-- `dotnet restore` baixa ou recupera do cache as dependências do projeto, incluindo o pacote **Snappier**.
+- `dotnet restore` baixa ou recupera do cache as dependências do projeto: os pacotes **Snappier**, **ZstdSharp.Port** e **K4os.Compression.LZ4**.
 - `dotnet publish -c Release` compila o código em modo **Release** e gera os arquivos para distribuição, conforme a configuração de `TabWonDBC.csproj`.
 
 Na primeira execução, o processo pode baixar também componentes necessários à publicação para Windows. A duração depende da conexão e do computador.
@@ -254,7 +258,7 @@ O TabWon utiliza um **caminho fixo** para chamar esse módulo. Portanto, apenas 
 | `dotnet` não é reconhecido | O SDK não está instalado ou o Prompt estava aberto antes da instalação. Instale o SDK e abra um novo Prompt. |
 | `dotnet --version` exibe uma versão diferente de 8 | Execute `dotnet --list-sdks`. A versão ativa não é necessariamente a única instalada. |
 | `NETSDK1045` | O SDK usado não oferece suporte ao *framework* solicitado. Verifique a instalação do SDK e a seleção da versão. |
-| `NU1101` ou erro ao localizar o Snappier | Confira a internet, o acesso ao NuGet e, se aplicável, o proxy corporativo. |
+| `NU1101` ou erro ao localizar o Snappier, o ZstdSharp.Port ou o K4os.Compression.LZ4 | Confira a internet, o acesso ao NuGet e, se aplicável, o proxy corporativo. |
 | `MSB1009: Project file does not exist` | Você provavelmente está fora da pasta que contém `TabWonDBC.csproj`. Use `cd /d C:\TabWonDBC`. |
 | A pasta `publish` não foi criada no caminho indicado | Examine o resultado do `dotnet publish` e a configuração do `.csproj`. |
 | `seu_arquivo.dbc` não foi encontrado | Confira o nome, a extensão e a pasta de entrada. Prefira caminhos completos entre aspas. |
@@ -276,7 +280,8 @@ O `.dbc` é um formato de arquivo dBase (`.dbf`) compactado com o algoritmo **PK
 - **Modo lote:** processa vários arquivos ou uma pasta inteira, com conversões paralelas.
 - **Verificação de integridade (versão 2.2):** o comando `--testar` confere o CRC-32 e a quantidade esperada de bytes descompactados em um ou mais arquivos DBC, sem gravar arquivos de saída.
 - **Publicação autocontida:** na configuração padrão documentada, o Windows recebe um executável que dispensa a instalação separada do .NET Runtime.
-- **Dependência NuGet declarada:** biblioteca [Snappier](https://www.nuget.org/packages/Snappier), para compressão Snappy da saída.
+- **Compressão configurável (versão 2.3):** Zstd (padrão, nível 3), Snappy, LZ4_RAW, Gzip ou Brotli, com `--compressao` e `--nivel`.
+- **Dependências NuGet declaradas:** [Snappier](https://www.nuget.org/packages/Snappier) (Snappy), [ZstdSharp.Port](https://www.nuget.org/packages/ZstdSharp.Port) (Zstd) e [K4os.Compression.LZ4](https://www.nuget.org/packages/K4os.Compression.LZ4) (LZ4_RAW). Gzip e Brotli vêm do próprio .NET.
 
 O desempenho depende do tamanho dos arquivos, da quantidade de colunas, da velocidade do armazenamento e dos recursos do equipamento. Consulte a [seção 9](#9-desempenho).
 
@@ -300,17 +305,19 @@ O desempenho depende do tamanho dos arquivos, da quantidade de colunas, da veloc
 | *Framework* de destino | .NET 8 (`net8.0`) |
 | Tipo de projeto | Aplicativo de console (`OutputType=Exe`) |
 | Destino padrão documentado | Windows x64 (`win-x64`) |
-| Dependência NuGet | `Snappier` 1.1.1 |
+| Dependências NuGet | `Snappier` 1.3.3, `ZstdSharp.Port` 0.9.1 e `K4os.Compression.LZ4` 1.3.10 |
 | Acesso de baixo nível | Blocos `unsafe` (`AllowUnsafeBlocks`), utilizados no processamento por ponteiros |
 | Publicação pretendida | `SelfContained`, `PublishSingleFile` e `PublishReadyToRun` |
 | Globalização | `InvariantGlobalization=true` |
 | Entrada | `.dbc`: cabeçalho dBase III, 4 bytes de CRC e fluxo PKWare DCL implode |
-| Saída | Apache Parquet, formato versão 1, compressão Snappy e metadados em Thrift compact protocol |
+| Saída | Apache Parquet, formato versão 1, compressão Zstd nível 3 por padrão (ou Snappy, LZ4_RAW, Gzip e Brotli) e metadados em Thrift compact protocol |
 | Codificação de texto | Leitura Latin-1 (ISO-8859-1) e gravação UTF-8 |
 
 **Atualização da versão 2.1:** as linhas de entrada e saída acima descrevem o fluxo principal **DBC → Parquet**. Os novos modos **DBC → DBF** e **DBF → DBC** utilizam os parâmetros `--para-dbf` e `--para-dbc`, respectivamente, sem substituir o fluxo principal.
 
 **Atualização da versão 2.2:** o modo `--testar` aceita arquivos `.dbc` e realiza somente uma verificação de integridade; ele não cria `.dbf`, `.parquet` nem outros arquivos de saída.
+
+**Atualização da versão 2.3:** a compressão padrão do Parquet passou de Snappy para **Zstd nível 3**, e as opções `--compressao` e `--nivel` permitem escolher outro codec. Os leitores comuns de Parquet (PyArrow, pandas, DuckDB, Polars) leem todos esses codecs.
 
 Estas características descrevem a implementação documentada. Para saber quais opções estão ativas **na versão baixada**, confira `TabWonDBC.csproj` e o código-fonte correspondente.
 
@@ -422,6 +429,8 @@ TabWonDBC.exe --lote C:\parquet "C:\dados\*.dbc" --jobs 4
 | Opção | Padrão documentado | O que faz |
 |---|---|---|
 | `--tempo` | Desativado | Mostra tempos da descompactação, conversão e gravação, além das contagens de registros. |
+| `--compressao C` | `zstd` | Compressão do Parquet: `zstd`, `snappy`, `lz4` (LZ4_RAW), `gzip` ou `brotli`. Disponível a partir da versão 2.3. |
+| `--nivel N` | `3` no Zstd | Nível da compressão: Zstd de 1 a 22 (padrão 3), Gzip 1, 6 ou 9 (padrão 6) e Brotli de 0 a 11 (padrão 5). Snappy e LZ4_RAW não usam níveis. Disponível a partir da versão 2.3. |
 | `--rowgroup N` | `1000000` | Define a quantidade de linhas por *row group* do Parquet. `0` indica um único grupo com o arquivo completo. |
 | `--threads N` | Número de núcleos | Define quantas threads são utilizadas na conversão de cada arquivo. |
 | `--lote <pasta>` | — | Ativa o modo lote e informa a pasta de saída. |
@@ -436,6 +445,7 @@ TabWonDBC.exe --lote C:\parquet "C:\dados\*.dbc" --jobs 4
 |---|---|---|
 | Conversão concluída | `OK: seu_arquivo.parquet` em `stdout` | `0` |
 | Argumentos inválidos | Instruções de uso em `stderr` | `1` |
+| Compressão ou nível inválidos | `ERRO: <mensagem>` em `stderr` | `1` |
 | Erro na conversão | `ERRO: <mensagem>` em `stderr` | `2` |
 | Lote com uma ou mais falhas | `ERRO: <entrada>: <mensagem>` por falha | `2` |
 | `--testar`: todos os arquivos íntegros | Uma linha `OK ...` por arquivo | `0` |
@@ -530,6 +540,38 @@ echo %ERRORLEVEL%
 
 > **Importante:** a verificação de CRC-32 e tamanho ajuda a identificar problemas de integridade do arquivo DBC; ela não substitui a avaliação da consistência dos dados, dos campos e dos valores após a conversão. A versão 2.2 documenta o código de saída `3` especificamente para falhas no modo `--testar`.
 
+### 5.8 Compressão do Parquet (versão 2.3)
+
+As páginas do Parquet podem ser comprimidas com cinco codecs. O codec e o nível valem para todos os arquivos de uma execução, inclusive no modo `--lote`:
+
+```bat
+TabWonDBC.exe seu_arquivo.dbc seu_arquivo.parquet --compressao zstd --nivel 3
+TabWonDBC.exe --lote C:\saida C:\dados\*.dbc --compressao snappy
+```
+
+| Codec | `--compressao` | Níveis | Gravação | Leitura | Tamanho | Quando escolher |
+|---|---|---|---|---|---|---|
+| **Zstd** (padrão) | `zstd` | 1 a 22 (padrão 3) | Muito rápida nos níveis 1 a 3; mais lenta acima de 6 | Rápida, próxima do Snappy | Pequeno | Cache numa pasta da rede ou uso geral: arquivo pequeno e leitura ágil. |
+| **Snappy** | `snappy` | — | Muito rápida | Muito rápida | Moderado | Compatibilidade com as versões anteriores e com sistemas antigos. |
+| **LZ4_RAW** | `lz4` | — | Instantânea | A mais rápida | Moderado | Disco local ou rede muito rápida, quando o tamanho não importa. |
+| **Gzip** | `gzip` | 1, 6 ou 9 (padrão 6) | Lenta no nível 9 | Mais lenta | Pequeno | Arquivamento, quando o tempo de leitura importa menos. |
+| **Brotli** | `brotli` | 0 a 11 (padrão 5) | Muito lenta nos níveis 10 e 11 | Mais lenta | O menor | Arquivamento de longo prazo. |
+
+O Gzip usa os três níveis do .NET: 1 (mais rápido), 6 (equilibrado) e 9 (menor arquivo).
+
+**Ensaio ilustrativo**, com um DBC de **dados fictícios** (400 mil registros, 12 colunas, cerca de 39 MB de DBF), numa máquina Linux com 2 núcleos:
+
+| Compressão | Tempo de conversão | Tamanho do Parquet |
+|---|---:|---:|
+| Snappy | 0,28 s | 7,6 MB |
+| LZ4_RAW | 0,27 s | 8,2 MB |
+| **Zstd 3 (padrão)** | **0,35 s** | **5,1 MB** |
+| Zstd 19 | 5,8 s | 5,1 MB |
+| Gzip 6 | 0,47 s | 5,4 MB |
+| Brotli 11 | 19 s | 4,8 MB |
+
+Os resultados variam conforme os dados e o equipamento: dados reais, com mais repetições, costumam ganhar ainda mais com o Zstd. O nome do codec fica registrado no metadado `created_by` de cada arquivo (por exemplo, `TabWonDBC 2.3 (... compressão zstd 3)`).
+
 ## 6. Funcionamento interno
 
 ### 6.1 Organização do arquivo `.dbc`
@@ -556,7 +598,7 @@ O arquivo de entrada é **mapeado na memória**, permitindo que a leitura gerenc
              ▼
   ┌────────────────────┐      ┌──────────────────────┐      ┌──────────────────────┐
   │ 1. DESCOMPACTAÇÃO  │ ───► │ 2. CONVERSÃO         │ ───► │ 3. GRAVAÇÃO          │
-  │ BlastDecoder       │      │ bytes para colunas   │      │ codificação + Snappy │
+  │ BlastDecoder       │      │ bytes para colunas   │      │ codif. + compressão  │
   │ 1 thread           │      │ várias threads       │      │ várias threads       │
   └────────────────────┘      └──────────────────────┘      └──────────────────────┘
                                                                       │
@@ -566,7 +608,7 @@ O arquivo de entrada é **mapeado na memória**, permitindo que a leitura gerenc
 
 1. **Descompactação:** o fluxo implode é sequencial e utiliza uma thread. Os registros são produzidos em blocos de aproximadamente 8 MB, preservando a janela de até 4 KB necessária ao algoritmo.
 2. **Conversão:** registros marcados como excluídos são descartados. As colunas são distribuídas entre threads, com processamento em sub-blocos de 2.048 linhas e conversão diretamente dos bytes para os tipos de destino.
-3. **Gravação:** quando um *row group* fica completo (1 milhão de linhas, por padrão), as colunas são codificadas e comprimidas em paralelo. Ao final, o programa grava os metadados de rodapé do Parquet.
+3. **Gravação:** quando um *row group* fica completo (1 milhão de linhas, por padrão), as colunas são codificadas e comprimidas em paralelo, com o codec escolhido (Zstd nível 3, por padrão). Ao final, o programa grava os metadados de rodapé do Parquet.
 
 Segundo a descrição técnica original, o pipeline mantém no máximo **quatro blocos descompactados** e **dois row groups** simultaneamente na memória para controlar o consumo de recursos.
 
@@ -606,7 +648,7 @@ Detalhamento das regras:
 
 ## 7. Estrutura do projeto e funções
 
-A estrutura-base documentada contém estes dez arquivos:
+A estrutura-base documentada contém estes doze arquivos:
 
 ```text
 TabWonDBC/
@@ -615,8 +657,10 @@ TabWonDBC/
 ├── Converter.cs       Pipeline de conversão
 ├── Blast.cs           Descompactador PKWare DCL implode
 ├── Dbf.cs             Cabeçalho dBase e conversão dos campos
+├── DbfDbc.cs          Conversão direta entre DBC e DBF e teste de integridade
 ├── Columns.cs         Estruturas de armazenamento das colunas
 ├── Parquet.cs         Codificador e gravador de Apache Parquet
+├── Compressao.cs      Compressão das páginas do Parquet (Zstd, Snappy, LZ4_RAW, Gzip, Brotli)
 ├── README.md          Documentação de instalação, uso e implementação
 ├── LICENSE            Texto integral da GNU GPL v3
 └── AVISO.md           Avisos de autoria e termos adicionais
@@ -709,7 +753,7 @@ Funções relevantes:
 | `Finish()` | Grava *schema*, grupos, estatísticas, tamanho do rodapé e assinatura final `PAR1`. |
 | `PhysicalType(ColKind)` | Define o tipo físico de cada coluna no formato Parquet. |
 
-**`ChunkEncoder`** prepara as páginas de dados e aplica a compressão Snappy.
+**`ChunkEncoder`** prepara as páginas de dados e aplica a compressão escolhida (veja `Compressao.cs`).
 
 | Função | Responsabilidade |
 |---|---|
@@ -720,10 +764,19 @@ Funções relevantes:
 | `EncodeDates` | Codifica datas em `INT96` (dia juliano e nanossegundos do dia). |
 | `EncodeBools` | Codifica valores booleanos em 1 bit por registro. |
 | `Stats` | Prepara estatísticas de mínimo e máximo nos metadados. |
-| `WritePage` | Aplica Snappy e grava o cabeçalho e o conteúdo da página. |
+| `WritePage` | Comprime a página com o codec escolhido e grava o cabeçalho e o conteúdo. |
 | `WriteAllDefined`, `WriteVarint`, `BitPack` | Implementam elementos de definição, inteiros variáveis e empacotamento de bits. |
 
 O limite documentado é de **131.072 valores por página de dados** (`PageRows`). A classe **`Thrift`** implementa um subconjunto do *Thrift compact protocol* para os metadados do Parquet: inteiros (`I8`, `I16`, `I32`, `I64`), booleanos, binários, strings, listas e estruturas. **`EncodedChunk`** contém a coluna codificada e seus metadados.
+
+### 7.7 `Compressao.cs` — classe `Compressao` (versão 2.3)
+
+| Função | Responsabilidade |
+|---|---|
+| `Definir(nome, nivel)` | Valida e define o codec (`zstd`, `snappy`, `lz4`, `gzip` ou `brotli`) e o nível, uma vez por execução. |
+| `Limite(n)` | Informa o tamanho máximo que a página comprimida pode ter. |
+| `Comprimir(origem, destino)` | Comprime a página: Zstd (ZstdSharp, um compressor por thread), Snappy (Snappier), LZ4_RAW (K4os, bloco LZ4 sem moldura), Gzip (`GZipStream`) ou Brotli (`BrotliEncoder`). |
+| `Codec`, `Nivel`, `Descricao` | Código do codec gravado nos metadados das colunas, nível em uso e descrição registrada em `created_by`. |
 
 ## 8. Formato de saída: Apache Parquet
 
@@ -735,7 +788,7 @@ O limite documentado é de **131.072 valores por página de dados** (`PageRows`)
 | Data | `INT96` | Sem anotação lógica; interpretado por leitores como *timestamp* | Obrigatório |
 | Lógico | `BOOLEAN` | — | Obrigatório |
 
-- **Compressão:** Snappy.
+- **Compressão:** Zstd nível 3, por padrão; Snappy, LZ4_RAW, Gzip ou Brotli com `--compressao` (veja a [seção 5.8](#58-compressão-do-parquet-versão-23)).
 - **Row groups:** por padrão, 1.000.000 de linhas, configuráveis por `--rowgroup`.
 - **Texto:** dicionário quando vantajoso; codificação PLAIN para colunas de alta cardinalidade.
 - **Nomes e ordem das colunas:** preservados a partir do cabeçalho do arquivo de origem.
@@ -848,6 +901,9 @@ Consulte o **repositório do projeto no GitHub**. Confirme se está utilizando a
 
 - **Descompactação PKWare DCL implode:** implementação baseada no [`blast.c` de Mark Adler](https://github.com/madler/zlib/tree/develop/contrib/blast), distribuído com a [licença zlib](https://zlib.net/zlib_license.html). O código em `Blast.cs` é descrito como uma reescrita modificada em C#, devendo preservar os avisos de origem aplicáveis.
 - **Compressão Snappy:** [Snappier](https://github.com/brantburnett/Snappier), de Brant Burnett, disponível no NuGet. Consulte a licença do componente em sua distribuição oficial.
+- **Compressão Zstd:** [ZstdSharp](https://github.com/oleg-st/ZstdSharp), de Oleg Stepanischev, porte em C# do Zstandard, disponível no NuGet sob a licença MIT.
+- **Compressão LZ4:** [K4os.Compression.LZ4](https://github.com/MiloszKrajewski/K4os.Compression.LZ4), de Milosz Krajewski, disponível no NuGet sob a licença MIT.
+- **Compressão Gzip e Brotli:** `System.IO.Compression`, do próprio .NET.
 - **Formato de saída:** [especificação do Apache Parquet](https://parquet.apache.org/docs/file-format/).
 - **Ferramentas de compilação:** [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0), da Microsoft.
 

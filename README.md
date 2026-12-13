@@ -5,7 +5,7 @@
 <h3 align="center">Tabulador Livre de dados do SUS</h3>
 
 <p align="center">
-  Versão 1.00.6 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
+  Versão 1.00.7 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
 </p>
 
 ---
@@ -58,7 +58,7 @@ existiria.
 
 ### Fase de testes e versão oficial
 
-O TabWon está na **versão 1.00.6, em fase de testes**. Antes da versão oficial, o programa passa
+O TabWon está na **versão 1.00.7, em fase de testes**. Antes da versão oficial, o programa passa
 por **três etapas de testes**, cada uma com um número mínimo de pessoas:
 
 |Etapa|Testadores (mínimo)|Objetivo|
@@ -109,7 +109,9 @@ nos DEFs (como TB_GRUPO.DBF, que aparecem como "código - descrição"), e cola 
 para remontar a tabulação.
 * **Rápido:** na primeira leitura, cada DBC é convertido para Parquet pelo **TabWonDBC**, e as
 próximas tabulações ficam muito mais rápidas. Rodando da rede, esse cache é compartilhado por
-todos os usuários.
+todos os usuários. Desde a 1.00.7 (TabWonDBC 2.3), o cache usa compressão Zstd nível 3, com
+arquivos cerca de um terço menores; nas Configurações avançadas dá para escolher Zstd, Snappy,
+LZ4_RAW, Gzip ou Brotli e o nível.
 * **Filtros ágeis:** no filtro das seleções, digite ou cole vários códigos ou nomes separados por
 `;` (ou uma coluna copiada do Excel) para marcar todos de uma vez.
 * **Copiar só o que precisa:** selecione um trecho da tabela de resultados, como no Excel, e copie
@@ -151,8 +153,11 @@ os arquivos são salvos fora da pasta do TabWon (a sugestão é a pasta Download
 organização.
 * **Interface** em português, inglês e espanhol; modos claro, escuro e automático; 10 paletas e
 20 modelos de ícones; personalização por usuário.
-* **Instâncias:** o botão **Nova instância** abre outra consulta à parte no mesmo TabWon, sem fechar a
-atual (até 5 por padrão, ajustável), com abas **Instância 01**, **Instância 02**… para trocar entre elas ou fechá-las.
+* **Guias:** o botão **Nova guia** abre outra consulta à parte no mesmo TabWon, sem fechar a
+atual (até 5 por padrão, ajustável), com abas **Guia 1**, **Guia 2**… para trocar entre elas ou fechá-las;
+quando as abas não cabem, um único botão abre a lista de todas as guias.
+* **Calculadora** na tela de resultados: digite ou dê dois cliques numa célula para enviar o valor, com
+%, memória (MC, MR, M+ e M−) e copiar o valor.
 * **Recuperação:** se o TabWon for encerrado sem ser fechado (falta de luz, por exemplo), ao abri-lo
 de novo ele oferece voltar para onde você estava: a seleção ou o resultado com os ajustes.
 * **Levar para outro computador:** exporte e importe num ZIP as configurações, as consultas e análises
@@ -160,7 +165,14 @@ salvas, as últimas pesquisas e as preferências dos usuários (sem DBC, DBF ou 
 * **Menu ⚙** em grupos, com tecla de atalho Ctrl+Shift em todos os itens (Ctrl+Shift+M abre o menu).
 * **Pasta do TabWin compartilhada:** DEFs, consultas salvas, últimas pesquisas e preferências
 de cada usuário ficam na pasta do TabWin, que pode ser da rede. Com o TabWon instalado em cada
-computador ou rodando direto da rede, todos usam as mesmas consultas.
+computador ou rodando direto da rede, todos usam as mesmas consultas, e a lista de consultas salvas
+já abre atualizada com o que os colegas salvaram.
+* **Abertura rápida na rede:** com o TabWon numa pasta da rede, ele copia em segundo plano as
+dependências do programa para uma pasta oculta do usuário e passa a abrir por ela, bem mais rápido
+(opção nas Configurações avançadas, marcada por padrão).
+* **Compartilhar atalho:** nas Configurações avançadas, cria o atalho TabWon na Área de Trabalho de um
+usuário de outro computador da rede, com o mapeamento da unidade (quando houver) e a cópia das
+dependências.
 * **Privacidade:** funciona 100% no computador, sem enviar dados para fora.
 
 ---
@@ -246,7 +258,7 @@ TabWon/
 |[`CHANGELOG.md`](CHANGELOG.md)|O que mudou em cada versão (o mesmo texto de *⚙ → Novidades da versão*).|
 |[`dicionario_funcoes.md`](dicionario_funcoes.md)|Todas as funções do `TabWon.py`, com linha e descrição. Ponto de partida para quem vai mexer no código.|
 |[`TabWon_configs/TabWon_ajuda.txt`](TabWon_configs/TabWon_ajuda.txt)|Guia completo de uso (também em inglês e espanhol: `_ENUS` e `_ESES`). É o mesmo texto da Ajuda dentro do programa.|
-|`TabWon_configs/TabWon_configs.ini`|Criado pelo TabWon na primeira execução, se não existir (não vem no repositório nem no instalador). Configurações que valem para todos os usuários: itens do menu, identificadores das consultas, pasta do TabWin, onde salvar as exportações, marcação de vários itens no filtro das seleções (e o separador), paletas, idiomas e ícones padrão. Também pode ser editado em *Shift + clique na ⚙*.|
+|`TabWon_configs/TabWon_configs.ini`|Criado pelo TabWon na primeira execução, se não existir (não vem no repositório nem no instalador). Configurações que valem para todos os usuários: itens do menu, identificadores das consultas, pasta do TabWin, onde salvar as exportações, marcação de vários itens no filtro das seleções (e o separador), número máximo de guias, abertura rápida na rede, paletas, idiomas e ícones padrão. Também pode ser editado em *Shift + clique na ⚙*.|
 |[`TabWon_configs/icones/LEIA-ME.txt`](TabWon_configs/icones/LEIA-ME.txt)|Como funcionam os modelos de ícones e como criar um novo.|
 |[`Imagens/README.md`](Imagens/README.md)|Como editar as imagens e criar ícones no GIMP.|
 |[`TabWonDBC/README.md`](TabWonDBC/README.md)|Como compilar e usar o TabWonDBC.|
@@ -388,8 +400,16 @@ e todo o resto (configurações, DEFs, CNVs, DBCs) fica do lado de fora, editáv
 
 Se a variável de ambiente `TABWON_AUTOMATICO` for `S` (é o que faz o gerador do instalador antes de
 chamar o `compilar.bat`), a resposta é **S** automaticamente e nenhuma pausa espera o Enter.
-O `TabWon_configs.ini` não entra no instalador nem no zip portátil: o TabWon cria esse arquivo na
+O `TabWon_configs.ini` não entra nos instaladores nem nos zips: o TabWon cria esse arquivo na
 primeira execução, se ele não existir, e quem só atualiza mantém as próprias configurações.
+
+Cada versão é publicada num instalador e em dois zips:
+
+* `TabWon_<versão>_instalador.exe`: instala sem administrador e cria os atalhos.
+* `TabWon_<versão>_completo.zip`: traz tudo.
+* `TabWon_<versão>_mini.zip`: traz tudo, menos a pasta `TabWon_dependencias`; serve para atualizar uma
+pasta que já tem o TabWon. Se o TabWon não abrir depois de usar o zip Mini, extraia o zip Completo por
+cima.
 
 A primeira compilação leva alguns minutos. Se você mantiver a pasta `Compilado`, as seguintes são
 mais rápidas, porque o ambiente Python já está pronto. Se aparecer um erro
@@ -408,6 +428,14 @@ abertura ou quando o TabWon está numa pasta da rede. Para o usuário não ficar
 **`TabWon.exe` é um loader**: um programa pequeno, em C#, que aparece na hora com o logotipo e uma
 barra de andamento, abre o `TabWon_tabulador.exe` e se fecha quando a janela do TabWon fica pronta.
 Atalhos e instalador apontam sempre para o `TabWon.exe`.
+
+O loader também faz a **abertura rápida na rede**: com o TabWon numa pasta da rede, o próprio TabWon
+copia em segundo plano o `TabWon_tabulador.exe` e a `TabWon_dependencias` para
+`%LOCALAPPDATA%\TabWon\TabWon_dependencias` (pasta oculta), conferindo o espaço em disco e
+reproduzindo sozinho as atualizações, inclusões e exclusões da rede; quando a cópia está completa e
+é da mesma versão da rede, o loader abre por ela. As configurações, as consultas e os DEFs continuam
+na pasta da rede. A opção fica em *Configurações avançadas → Geral* (`[abertura] copialocal` no
+`TabWon_configs.ini`).
 
 O loader só existe na versão compilada; quem roda o `TabWon.py` pelo Python não precisa dele.
 Como funciona e como compilar só o loader: [`loader/README.md`](loader/README.md).

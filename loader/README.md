@@ -10,11 +10,12 @@ O loader só existe na versão compilada. Quem roda o `TabWon.py` direto pelo Py
 
 1. Os atalhos e o instalador apontam sempre para o **`TabWon.exe`**, que é o loader.
 2. Assim que a tela aparece, o loader confere se o usuário pode gravar na pasta do programa (e na `TabWon_configs`). Se não puder, mostra "Seu usuário não tem permissão de escrita, contate o suporte técnico." e não abre o TabWon.
-3. Em seguida, o loader cria um sinal do Windows (evento nomeado), guarda o nome dele na variável de ambiente `TABWON_LOADER_EVENTO` e inicia o `TabWon_tabulador.exe` da mesma pasta, repassando os argumentos recebidos.
-4. Quando termina de montar a janela, o `TabWon.py` aciona esse sinal (função `_avisar_loader`), e o loader se fecha.
-5. O loader também se fecha se o tabulador for encerrado, se a janela do TabWon estiver aberta há mais de 20 segundos sem o sinal ou depois de 5 minutos.
+3. Em seguida, o loader cria um sinal do Windows (evento nomeado), guarda o nome dele na variável de ambiente `TABWON_LOADER_EVENTO` e inicia o tabulador, repassando os argumentos recebidos.
+4. **Abertura rápida:** quando o TabWon está numa pasta da rede e a opção `[abertura] copialocal` do `TabWon_configs.ini` está ligada (padrão), o loader procura a cópia das dependências que o próprio TabWon faz, em segundo plano, numa pasta oculta do usuário (`%LOCALAPPDATA%\TabWon\TabWon_dependencias`). Se ela estiver completa e for da mesma versão da rede (o loader compara a lista `TabWon_dependencias\TabWon_dependencias.lista` com o `TabWon_tabulador.exe` da rede), abre o tabulador por ela, informando a pasta da rede na variável `TABWON_PASTA_PROGRAMA`; as configurações, as consultas salvas e os DEFs continuam sendo lidos da rede. Se a cópia não abrir (por exemplo, por uma política do Windows que bloqueia programas na pasta do usuário), o loader abre pela rede e não tenta mais essa cópia até a próxima versão.
+5. Quando termina de montar a janela, o `TabWon.py` aciona o sinal (função `_avisar_loader`), e o loader se fecha.
+6. O loader também se fecha se o tabulador for encerrado, se a janela do TabWon estiver aberta há mais de 20 segundos sem o sinal ou depois de 5 minutos.
 
-A tela aparece centralizada no monitor onde está o mouse, com os textos em português do Brasil. O loader mostra a tela primeiro e só depois inicia o tabulador, para que ela apareça logo após o clique. O loader não mostra a versão na tela, mas as propriedades do arquivo trazem a mesma versão do TabWon (1.00.6).
+A tela aparece centralizada no monitor onde está o mouse, com os textos em português do Brasil. O loader mostra a tela primeiro e só depois inicia o tabulador, para que ela apareça logo após o clique. O loader não mostra a versão na tela, mas as propriedades do arquivo trazem a mesma versão do TabWon (1.00.7).
 
 ## Arquivos desta pasta
 
@@ -51,7 +52,7 @@ TabWon/
 └─ TabWon_configs/
 ```
 
-Se o `TabWon_tabulador.exe` não estiver ao lado do loader, ele avisa e não abre nada.
+Se o `TabWon_tabulador.exe` ou a pasta `TabWon_dependencias` não estiverem ao lado do loader, ele avisa e não abre nada.
 
 ## Ideias para o futuro
 

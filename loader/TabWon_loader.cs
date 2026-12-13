@@ -6,6 +6,7 @@ using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -16,9 +17,9 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("TabWon")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Thiago Rodrigues - GNU GPL v3")]
 [assembly: AssemblyTrademark("TabWon")]
-[assembly: AssemblyVersion("1.0.6.0")]
-[assembly: AssemblyFileVersion("1.0.6.0")]
-[assembly: AssemblyInformationalVersion("1.00.6")]
+[assembly: AssemblyVersion("1.0.7.0")]
+[assembly: AssemblyFileVersion("1.0.7.0")]
+[assembly: AssemblyInformationalVersion("1.00.7")]
 [assembly: ComVisible(false)]
 
 namespace TabWonLoader
@@ -45,6 +46,11 @@ namespace TabWonLoader
         const string Demorando = "Ainda carregando: pela rede ou na primeira abertura demora mais.";
         const string Preparando = "Preparando a janela...";
         const string SemPermissao = "Seu usuário não tem permissão de escrita, contate o suporte técnico.";
+        const string VariavelPasta = "TABWON_PASTA_PROGRAMA";
+        const string PastaDependencias = "TabWon_dependencias";
+        const string ListaDependencias = "TabWon_dependencias.lista";
+        const string MarcaCopia = "TabWon_copia.ok";
+        const string BloqueioCopia = "TabWon_copia.bloqueada";
         const int LimiteSegundos = 300;
         const float MolX = 245f / 580f, MolY = 1f / 211f, MolL = 248f / 580f, MolA = 206f / 211f;
         static readonly int[] CorteLetras = { 0, 69, 167, 300, 483, 580 };
@@ -72,6 +78,8 @@ namespace TabWonLoader
         long ultimaConsulta = -1000;
         int fase;
         bool iniciado;
+        string pastaPrograma, idCopia;
+        bool usandoCopia;
 
         public TelaCarregamento(string[] args)
         {
@@ -131,15 +139,9 @@ namespace TabWonLoader
             if (iniciado) return;
             iniciado = true;
             string pasta = AppDomain.CurrentDomain.BaseDirectory;
+            if (pasta.Length > 3) pasta = pasta.TrimEnd('\\');
+            pastaPrograma = pasta;
             string alvo = Path.Combine(pasta, Tabulador);
-            if (!File.Exists(alvo))
-            {
-                Hide();
-                MessageBox.Show("Não encontrei o " + Tabulador + " nesta pasta:\n" + pasta + "\n\nInstale o TabWon novamente.",
-                                "TabWon", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Close();
-                return;
-            }
             if (!PodeGravar(pasta) || (Directory.Exists(Path.Combine(pasta, "TabWon_configs"))
                                        && !PodeGravar(Path.Combine(pasta, "TabWon_configs"))))
             {
@@ -148,26 +150,159 @@ namespace TabWonLoader
                 Close();
                 return;
             }
+            if (!File.Exists(alvo))
+            {
+                Hide();
+                MessageBox.Show("Não encontrei o " + Tabulador + " nesta pasta:\n" + pasta + "\n\nInstale o TabWon novamente.",
+                                "TabWon", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
+            if (!Directory.Exists(Path.Combine(pasta, PastaDependencias)))
+            {
+                Hide();
+                MessageBox.Show("Não encontrei a pasta " + PastaDependencias + " nesta pasta:\n" + pasta +
+                                "\n\nO zip Mini serve só para atualizar uma pasta que já tem a " + PastaDependencias +
+                                ". Instale o TabWon novamente ou use o zip Completo.", "TabWon", MessageBoxButtons.OK,
+                                MessageBoxIcon.Error);
+                Close();
+                return;
+            }
             string nomeEvento = "Local\\TabWon_pronto_" + Guid.NewGuid().ToString("N");
             pronto = new EventWaitHandle(false, EventResetMode.ManualReset, nomeEvento);
-            ProcessStartInfo psi = new ProcessStartInfo(alvo, JuntarArgumentos(argumentos));
+            string local = CopiaLocal(pasta);
+            if (local != null && Lancar(local, nomeEvento, true)) { usandoCopia = true; }
+            else if (!Lancar(alvo, nomeEvento, false))
+            {
+                Close();
+                return;
+            }
+            timer.Start();
+        }
+
+        bool Lancar(string exe, string nomeEvento, bool copia)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(exe, JuntarArgumentos(argumentos));
             psi.UseShellExecute = false;
-            psi.WorkingDirectory = pasta;
+            psi.WorkingDirectory = pastaPrograma;
             psi.EnvironmentVariables[VariavelEvento] = nomeEvento;
+            if (copia) psi.EnvironmentVariables[VariavelPasta] = pastaPrograma;
+            else if (psi.EnvironmentVariables.ContainsKey(VariavelPasta)) psi.EnvironmentVariables.Remove(VariavelPasta);
             try
             {
                 proc = Process.Start(psi);
             }
             catch (Exception ex)
             {
+                if (copia) { MarcarBloqueio(); return false; }
                 Hide();
                 MessageBox.Show("Não foi possível iniciar o " + Tabulador + ":\n" + ex.Message, "TabWon",
                                 MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Close();
-                return;
+                return false;
             }
             try { AllowSetForegroundWindow(proc.Id); } catch { }
-            timer.Start();
+            return true;
+        }
+
+        static string PastaCopias()
+        {
+            return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                             "TabWon"), "TabWon_dependencias");
+        }
+
+        static bool NaRede(string pasta)
+        {
+            try
+            {
+                if (pasta.StartsWith(@"\\") || pasta.StartsWith("//")) return true;
+                string raiz = Path.GetPathRoot(pasta);
+                return !string.IsNullOrEmpty(raiz) && new DriveInfo(raiz).DriveType == DriveType.Network;
+            }
+            catch { return false; }
+        }
+
+        static bool CopiaAtivada(string pasta)
+        {
+            try
+            {
+                string ini = Path.Combine(Path.Combine(pasta, "TabWon_configs"), "TabWon_configs.ini");
+                if (!File.Exists(ini)) return true;
+                string secao = "";
+                foreach (string bruta in File.ReadAllLines(ini, Encoding.UTF8))
+                {
+                    string linha = bruta.Trim();
+                    if (linha.StartsWith("[") && linha.EndsWith("]")) { secao = linha.Substring(1, linha.Length - 2).Trim().ToLowerInvariant(); continue; }
+                    if (secao != "abertura") continue;
+                    int igual = linha.IndexOf('=');
+                    if (igual <= 0 || linha.Substring(0, igual).Trim().ToLowerInvariant() != "copialocal") continue;
+                    string v = linha.Substring(igual + 1);
+                    int com = v.IndexOf('#');
+                    if (com >= 0) v = v.Substring(0, com);
+                    v = v.Trim().ToLowerInvariant();
+                    if (v.Length == 0) return true;
+                    return v != "0" && v != "false" && v != "nao" && v != "não" && v != "n" && v != "off";
+                }
+            }
+            catch { }
+            return true;
+        }
+
+        static string Hex(byte[] dados)
+        {
+            StringBuilder sb = new StringBuilder(dados.Length * 2);
+            foreach (byte b in dados) sb.Append(b.ToString("x2"));
+            return sb.ToString();
+        }
+
+        static string LerCurto(string caminho)
+        {
+            try { return File.Exists(caminho) ? File.ReadAllText(caminho, Encoding.UTF8).Trim() : null; }
+            catch { return null; }
+        }
+
+        string CopiaLocal(string pasta)
+        {
+            try
+            {
+                if (!NaRede(pasta) || !CopiaAtivada(pasta)) return null;
+                string lista = Path.Combine(Path.Combine(pasta, "TabWon_dependencias"), ListaDependencias);
+                if (!File.Exists(lista)) return null;
+                byte[] bruto = File.ReadAllBytes(lista);
+                string texto = Encoding.UTF8.GetString(bruto);
+                string prefixo = Tabulador + "|";
+                string linhaExe = null;
+                foreach (string l in texto.Split('\n'))
+                    if (l.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)) { linhaExe = l.Trim(); break; }
+                if (linhaExe == null) return null;
+                string[] partes = linhaExe.Split('|');
+                if (partes.Length != 3) return null;
+                FileInfo fi = new FileInfo(Path.Combine(pasta, Tabulador));
+                long ms = (fi.LastWriteTimeUtc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).Ticks / 10000;
+                if (fi.Length.ToString() != partes[1] || ms.ToString() != partes[2]) return null;
+                string id;
+                using (SHA256 h = SHA256.Create()) id = Hex(h.ComputeHash(bruto)).Substring(0, 16);
+                string copias = PastaCopias();
+                if (LerCurto(Path.Combine(copias, BloqueioCopia)) == id) return null;
+                string dir = Path.Combine(copias, id);
+                if (LerCurto(Path.Combine(dir, MarcaCopia)) != id) return null;
+                string exe = Path.Combine(dir, Tabulador);
+                if (!File.Exists(exe)) return null;
+                idCopia = id;
+                return exe;
+            }
+            catch { return null; }
+        }
+
+        void MarcarBloqueio()
+        {
+            try
+            {
+                if (idCopia == null) return;
+                string copias = PastaCopias();
+                Directory.CreateDirectory(copias);
+                File.WriteAllText(Path.Combine(copias, BloqueioCopia), idCopia, new UTF8Encoding(false));
+            }
+            catch { }
         }
 
         static bool PodeGravar(string pasta)
@@ -217,13 +352,24 @@ namespace TabWonLoader
         {
             fase = (fase + S(6)) % Math.Max(1, ClientSize.Width + ClientSize.Width / 3);
             long ms = relogio.ElapsedMilliseconds;
+            if (proc == null) { Invalidate(); return; }
             if (pronto != null && pronto.WaitOne(0)) { Fechar(); return; }
             if (ms - ultimaConsulta >= 500)
             {
                 ultimaConsulta = ms;
                 try
                 {
-                    if (proc.HasExited) { Fechar(); return; }
+                    if (proc.HasExited)
+                    {
+                        if (usandoCopia && proc.ExitCode != 0 && janelaVistaEm < 0)
+                        {
+                            usandoCopia = false;
+                            MarcarBloqueio();
+                            if (Lancar(Path.Combine(pastaPrograma, Tabulador), PegarNomeEvento(), false)) return;
+                        }
+                        Fechar();
+                        return;
+                    }
                     proc.Refresh();
                     if (janelaVistaEm < 0 && proc.MainWindowHandle != IntPtr.Zero) janelaVistaEm = ms;
                 }
@@ -238,6 +384,14 @@ namespace TabWonLoader
         {
             timer.Stop();
             Close();
+        }
+
+        string PegarNomeEvento()
+        {
+            string nome = "Local\\TabWon_pronto_" + Guid.NewGuid().ToString("N");
+            if (pronto != null) pronto.Dispose();
+            pronto = new EventWaitHandle(false, EventResetMode.ManualReset, nome);
+            return nome;
         }
 
         string Status()

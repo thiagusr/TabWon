@@ -42,8 +42,10 @@ O **TabWin**, utilizado com tabelas compatíveis com arquivos `.dbc`, é mantido
 |---|---|---|---|
 | Algoritmo e tabelas de [`blast.c`](https://github.com/madler/zlib/tree/develop/contrib/blast) (zlib/contrib) | Mark Adler | [Licença zlib](https://zlib.net/zlib_license.html) | Base do descompactador em `Blast.cs`, em uma implementação alterada e reescrita em C#. |
 | [Snappier](https://github.com/brantburnett/Snappier) | Brant Burnett e contribuidores do projeto | Consulte a licença da versão distribuída | Dependência NuGet utilizada para compressão Snappy. |
+| [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (pacote `ZstdSharp.Port`) | Oleg Stepanischev e contribuidores do projeto | MIT | Dependência NuGet utilizada para compressão Zstd (a partir da versão 2.3). |
+| [K4os.Compression.LZ4](https://github.com/MiloszKrajewski/K4os.Compression.LZ4) | Milosz Krajewski e contribuidores do projeto | MIT | Dependência NuGet utilizada para compressão LZ4_RAW (a partir da versão 2.3). |
 
-A licença zlib é compatível com a GNU GPL v3. O aviso de origem do `blast.c` existente no início de `Blast.cs` deve ser preservado conforme seus termos.
+As licenças zlib e MIT são compatíveis com a GNU GPL v3, e as compressões Gzip e Brotli usam o `System.IO.Compression` do próprio .NET. O aviso de origem do `blast.c` existente no início de `Blast.cs` deve ser preservado conforme seus termos.
 
 ### Abrangência dos novos modos de conversão (versão 2.1)
 
@@ -52,6 +54,10 @@ A partir da versão 2.1, o TabWonDBC também disponibiliza conversões diretas *
 ### Abrangência do modo de verificação de integridade (versão 2.2)
 
 A partir da versão 2.2, o TabWonDBC também disponibiliza o comando **`--testar`**, que verifica o CRC-32 e o tamanho esperado dos registros de arquivos DBC sem gerar arquivos de saída. Essa funcionalidade integra o mesmo programa e está sujeita aos **mesmos avisos de autoria, créditos e condições de licenciamento e distribuição** já descritos neste documento; sua inclusão não cria exigências adicionais de licença. Consulte o [README.md](README.md) para o modo de uso e os códigos de retorno.
+
+### Abrangência da compressão configurável (versão 2.3)
+
+A partir da versão 2.3, o TabWonDBC permite escolher a compressão do Parquet com as opções **`--compressao`** e **`--nivel`** (Zstd, padrão no nível 3, Snappy, LZ4_RAW, Gzip e Brotli). Essa funcionalidade integra o mesmo programa e está sujeita aos **mesmos avisos de autoria, créditos e condições de licenciamento e distribuição** já descritos neste documento; as bibliotecas de terceiros usadas por ela constam da tabela acima. Consulte o [README.md](README.md) para o modo de uso.
 
 ## 4. Texto da licença e ausência de garantia
 

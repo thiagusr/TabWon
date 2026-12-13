@@ -1,6 +1,6 @@
 TabWon — Guia de Ajuda
 
-Versão: 1.00.6
+Versão: 1.00.7
 
 
 === Sobre este guia
@@ -313,7 +313,9 @@ resultado para cada incremento (inclusive a Frequencia).
 
 *Com uma Coluna ativa*, o Incremento aceita *apenas uma seleção*
 (qualquer uma): a Frequencia conta os registros e uma variável numérica
-soma os valores em cada cruzamento de linha e coluna.
+soma os valores em cada cruzamento de linha e coluna. Se uma Coluna
+estiver escolhida e você selecionar mais de um incremento, a Coluna
+passa sozinha para *Não ativa*.
 
 *Exemplo:* se você escolher "Valor" em Incremento, cada célula da tabela
 mostrará a soma dos valores, não a contagem.
@@ -538,7 +540,8 @@ Na barra superior do resultado você encontra:
      porcentagem e diferença entre datas (📅);
   e) *ƒ* — Funções (Ctrl+M);
   f) *Ø* — Estatística;
-  g) *🔎* — Buscar na tabela (Ctrl+F), logo depois do refazer;
+  g) *🖩* e *🔎* — Calculadora (veja a seção *Calculadora*) e Buscar na
+     tabela (Ctrl+F), logo depois do refazer;
   h) *📊* — cria um gráfico (Ctrl+G);
   i) *Formatar* — botões de adicionar coluna, editar/mover colunas,
      excluir linhas/colunas e detalhes (Ctrl+D);
@@ -744,6 +747,31 @@ prioridade. Clique numa regra para ver os valores dela e use *✖ Remover
 regra* ou *🧹 Limpar todas*. A linha TOTAL não é destacada. *✖ Limpar
 destaques* e *⬆ Subir destacados* também valem para as regras, e as cores
 vão junto ao salvar em XLSX. As regras valem até a próxima tabulação.
+
+
+=== Calculadora
+
+O botão *🖩 Calculadora*, na barra da tela de resultados, logo antes de
+*🔎 Buscar*, abre uma calculadora simples, como a do Windows. Ela só
+aparece e só funciona na tela de resultados: ao voltar para a seleção,
+fecha sozinha.
+
+Digite os valores pelo teclado ou clique nas teclas. *Dois cliques numa
+célula* da tabela enviam o valor dela para a calculadora, que abre
+sozinha se estiver fechada.
+
+  a) *%*, *÷*, *×*, *−*, *+* e *=* — as operações de sempre; *%* depois
+     de + ou − calcula a porcentagem do primeiro valor (200 + 10% =
+     220);
+  b) *,* — vírgula decimal (o ponto do teclado numérico também serve);
+  c) *CE* (Delete) limpa a entrada, *C* (Esc) limpa tudo e *⌫*
+     (Backspace) apaga o último dígito;
+  d) *¹⁄ₓ*, *x²*, *²√x* e *±* — inverso, quadrado, raiz quadrada e troca
+     de sinal;
+  e) *MC*, *MR*, *M+* e *M−* — limpar, usar, somar e subtrair da
+     memória; um *M* azul indica que há valor guardado;
+  f) *📋 Copiar* (Ctrl+C) — copia o valor do visor, sem separador de
+     milhar; Ctrl+V cola um número.
 
 
 === Gráfico: tipos disponíveis
@@ -966,6 +994,10 @@ ficam alinhados, qualquer que seja a letra.
 
 Editar e excluir podem ser ocultados pelas Configurações avançadas.
 
+A lista de *Consultas salvas* e o *Gerenciar* são conferidos sempre que
+abertos: se outro usuário salvou, editou ou excluiu uma consulta
+enquanto o seu TabWon estava aberto, a lista já aparece atualizada.
+
 
 === Consultas privadas e compartilhadas
 
@@ -1107,6 +1139,16 @@ que é limpo sozinho depois de 7 dias sem uso.
 digital de cada DBC já conferido e só a calcula de novo se a data/hora
 ou o tamanho do DBC mudarem. Assim, tabular de novo os mesmos DBC lê só
 o Parquet, o que faz diferença quando os DBC estão na rede.
+
+*Compressão do cache:* os Parquet são gravados pelo TabWonDBC com a
+compressão escolhida em *Configurações avançadas → Geral → Cache
+Parquet*. O padrão é o *Zstd nível 3*, com arquivos cerca de um terço
+menores que os do Snappy das versões anteriores e leitura quase tão
+rápida, o que ajuda bastante com o cache numa pasta da rede. Também há
+*Snappy*, *LZ4_RAW* (a leitura mais rápida, arquivos maiores), *Gzip* e
+*Brotli* (arquivos pequenos, gravação mais lenta). A escolha vale para
+os DBC convertidos daqui em diante; o cache já existente continua válido
+e é lido normalmente.
 
 *Para limpar o cache manualmente:* apague a pasta *TabWon_parquet*. Na
 próxima vez que você tabular, o TabWon recria o cache do zero.
@@ -1257,10 +1299,15 @@ O modelo padrão da instalação e a lista de modelos ficam na seção
 *TabWon_configs.ini* e válidas para todos os usuários da instalação:
 
   a) *Geral* — a *pasta do TabWin*, com os DEFs, CNVs, consultas salvas
-     e preferências dos usuários (veja a seção *Pasta do TabWin*); quantas
-     *instâncias* podem ficar abertas ao mesmo tempo (padrão 5, de 1 a
-     9); e *Exportar* ou *Importar configurações* (veja a seção *Levar as
-     configurações para outro computador*);
+     e preferências dos usuários (veja a seção *Pasta do TabWin*);
+     quantas *guias* podem ficar abertas ao mesmo tempo (padrão 5, de 1
+     a 9, só números; com 1, o botão *Nova guia* não aparece); a
+     *Abertura rápida* (veja a seção *Abertura rápida na rede*); o
+     caminho completo da pasta do TabWon e a letra da unidade mapeada,
+     com o botão *Compartilhar atalho* (veja a seção *Compartilhar
+     atalho*); a *compressão do cache Parquet* (veja a seção *Cache de
+     DBC*); e *Exportar* ou *Importar configurações* (veja a seção
+     *Levar as configurações para outro computador*);
   b) *Menu e consultas* — exibir ou ocultar no menu os editores de DEF e
      CNV, o Consultor SQL, o conversor, *Ver estrutura DBF* e *Análises
      cruzadas* (e permitir ou não pastas da rede nas análises, desativado
@@ -1280,7 +1327,10 @@ O modelo padrão da instalação e a lista de modelos ficam na seção
      privado, renomear ou excluir. Essas ações valem na hora;
   f) *Idioma* — idiomas disponíveis e idioma padrão.
 
-Clique em "💾 Salvar no INI" para gravar.
+Clique em *💾 Salvar globalmente* para gravar: a janela continua aberta e
+mostra *Configurações salvas para todos os usuários*. Em *Fechar*, se
+houver alguma alteração ainda não salva, o TabWon avisa que ela será
+perdida antes de fechar.
 
 O *TabWon_configs.ini* é criado pelo TabWon na primeira execução, se
 não existir: o instalador e o zip portátil não trazem esse arquivo, para
@@ -1373,8 +1423,9 @@ em uma tabulação normal do TabWon.
 
 === Conversor DBF ⟺ DBC
 
-O *⟺ Conversor DBF ⟺ DBC* (menu ⚙) lista os arquivos das pastas de dados
-indicadas na linha A dos DEFs da pasta do TabWin:
+O *⟺ Conversor DBF ⟺ DBC* (menu ⚙), que bloqueia a janela principal
+enquanto está aberto, lista os arquivos das pastas de dados indicadas na
+linha A dos DEFs da pasta do TabWin:
 
   a) *DBF → DBC* compacta no formato do DATASUS; *DBC → DBF*
      descompacta. O arquivo convertido fica na mesma pasta do original e
@@ -1554,25 +1605,96 @@ exemplo, DEF ou arquivos não encontrados), com os botões *📄 Abrir o
 arquivo* (quando sai um arquivo só) e *📂 Abrir a pasta*, e a tela de
 seleção volta ao que era antes de abrir o lote.
 
-=== Instâncias
+=== Guias
 
-O botão *Nova instância*, à direita da barra (ao lado de *⬇ Baixados*),
-abre outra consulta à parte no mesmo TabWon, sem abrir o programa de
-novo e sem fechar a atual: cada instância tem a sua própria seleção,
-resultado, ajustes e gráficos. Por padrão, podem ficar abertas até 5; o
-número (de 1 a 9) é definido em *Configurações avançadas → Geral*.
+O botão *Nova guia*, à direita da barra (ao lado de *⬇ Baixados*), abre
+outra consulta à parte no mesmo TabWon, sem abrir o programa de novo e
+sem fechar a atual: cada guia tem a sua própria seleção, resultado,
+ajustes e gráficos. Por padrão, podem ficar abertas até 5; o número (de
+1 a 9) é definido em *Configurações avançadas → Geral*. Com 1, o botão
+*Nova guia* não aparece.
 
-Com mais de uma aberta, aparecem as abas *Instância 01*, *Instância 02*…
-(em telas estreitas, só *01*, *02*…). Clique numa aba para ir para aquela
-instância, que aparece no mesmo lugar e tamanho da janela atual, e no
-*×* da aba para fechá-la: o TabWon pergunta só se deseja fechar aquela
-instância.
+Com mais de uma aberta, aparecem as abas *Guia 1*, *Guia 2*… Clique numa
+aba para ir para aquela guia, que aparece no mesmo lugar e tamanho da
+janela atual, e no *×* da aba para fechá-la: o TabWon pergunta só se
+deseja fechar aquela guia.
 
-Ao fechar a janela com mais de uma instância aberta, o TabWon pergunta se
-é para *Fechar só* a instância atual ou *Fechar todas*; em *Fechar
-todas*, ele ainda confirma se deseja realmente fechar o TabWon. Abrir o
-TabWon.exe de novo continua abrindo um TabWon separado, com as suas
-próprias instâncias.
+Quando as abas não cabem na barra (janela estreita ou muitas guias),
+aparece um único botão com o nome da guia atual (*Guia 2 ▾*, por
+exemplo). Ele abre a lista de todas as guias, com a atual marcada, para
+ir para outra ou fechar a atual. Com a janela reduzida, as guias ficam
+na mesma linha dos botões *⬇ Baixados* e *Nova consulta* (↵).
+
+Ao fechar a janela com mais de uma guia aberta, o TabWon pergunta se é
+para *Fechar só* a guia atual ou *Fechar todas*; em *Fechar todas*, ele
+ainda confirma se deseja realmente fechar o TabWon. Abrir o TabWon.exe
+de novo continua abrindo um TabWon separado, com as suas próprias guias.
+
+
+=== Abertura rápida na rede
+
+Quando o TabWon fica numa pasta da rede, abrir o programa exige ler pela
+rede centenas de arquivos da pasta *TabWon_dependencias*, o que pode
+demorar. Com a opção *Abertura rápida: copiar dependências para o
+computador do usuário* (em *Configurações avançadas → Geral*, marcada
+por padrão), o TabWon copia esses arquivos, em segundo plano e sem
+avisar, para uma pasta oculta do usuário neste computador
+(*TabWon_dependencias*, dentro de *%LOCALAPPDATA%\TabWon*). Nas
+aberturas seguintes, o *TabWon.exe* abre o programa por essa cópia, bem
+mais rápido.
+
+As configurações, as consultas salvas, os DEFs, os CNVs e os DBCs
+continuam sendo lidos da pasta da rede: só os arquivos do programa são
+copiados. Quando o TabWon da rede é atualizado, ou quando arquivos são
+incluídos ou excluídos ali, a cópia é refeita sozinha; até ela ficar
+pronta, o TabWon abre pela rede, como antes.
+
+Antes de copiar, o TabWon confere o espaço livre em disco: se não houver
+espaço, ele simplesmente não copia, sem aviso. Se uma regra do
+computador impedir a cópia de abrir, o TabWon volta a abrir pela rede e
+não tenta de novo até a próxima versão. Com o TabWon numa pasta do
+próprio computador, nada é copiado. Desmarcar a opção apaga as cópias
+nas aberturas seguintes.
+
+
+=== Compartilhar atalho
+
+Em *Configurações avançadas → Geral*, ao lado do caminho da pasta do
+TabWon na rede e da letra da unidade mapeada neste computador, o botão
+*Compartilhar atalho* prepara o TabWon para um usuário de outro
+computador da rede, sem sair da sua mesa.
+
+Digite o nome ou o IP do computador e clique em *Procurar usuários*. O
+TabWon lista os usuários desse computador, com a data do último uso.
+Escolha um e clique em *Criar atalho*. O TabWon então:
+
+  a) cria o mapeamento da unidade (por exemplo, *T:*) para a mesma pasta
+     da rede, quando o TabWon é usado por uma unidade mapeada; o
+     mapeamento passa a valer no próximo logon do usuário, se ele ainda
+     não tiver essa unidade;
+  b) cria o atalho *TabWon*, com o ícone, na Área de Trabalho do
+     usuário, apontando para o *TabWon.exe* da rede; no próximo logon do
+     usuário, depois do mapeamento da unidade, o atalho é refeito no
+     próprio computador dele, com o ícone e na Área de Trabalho que ele
+     usa (inclusive a do OneDrive);
+  c) copia as dependências para o computador do usuário, como na
+     *Abertura rápida*, para a primeira abertura já ser rápida (se a
+     opção estiver marcada e houver espaço em disco).
+
+É preciso ter permissão de administrador no outro computador e acesso à
+pasta *C$* dele pela rede. Sem isso, ou com o computador desligado ou
+fora da rede, aparece: *Você não possui permissões de rede suficientes
+para usar esta função ou computador alvo está desconectado da rede.*
+
+
+=== Instalador e zips Completo e Mini
+
+O TabWon é publicado num instalador (*TabWon_<versão>_instalador.exe*) e
+em dois zips. O zip *Completo* traz tudo. O zip *Mini* é bem menor: traz
+tudo, menos a pasta *TabWon_dependencias*, e serve para atualizar uma
+pasta que já tem o TabWon. Se o TabWon não abrir depois de usar o zip
+Mini, extraia o zip Completo por cima.
+
 
 === Consulta em andamento após um encerramento inesperado
 
@@ -1586,9 +1708,9 @@ falta de luz ou por um erro), ao abri-lo de novo aparece o aviso
 *Consulta recuperada*, que pergunta se deseja reabrir onde parou. Em *Sim,
 reabrir*, o TabWon volta para onde você estava: na seleção, ou tabula de
 novo e reaplica os ajustes e os destaques. Em *Não*, ele segue
-normalmente. Se havia várias instâncias tabuladas ou com uma seleção,
-todas reabrem, cada uma na sua própria instância, inclusive as que
-estavam atrás de outra aba.
+normalmente. Se havia várias guias tabuladas ou com uma seleção, todas
+reabrem, cada uma na sua própria guia, inclusive as que estavam atrás de
+outra aba.
 
 Quando você fecha o TabWon normalmente, nada fica guardado e o aviso não
 aparece.

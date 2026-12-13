@@ -27,7 +27,7 @@ namespace TabWonDBC
     class Program
     {
         const string Aviso =
-@"TabWonDBC 2.2 — conversor DBC (DATASUS) -> Parquet, DBC <-> DBF
+@"TabWonDBC 2.3 — conversor DBC (DATASUS) -> Parquet, DBC <-> DBF
 Programa original de Thiago Rodrigues (thiagusr). Copyright (C) 2026 Thiago Rodrigues (thiagusr).
 Software livre sob a licença GNU GPL versão 3 (arquivo LICENSE), SEM NENHUMA GARANTIA.
 ";
@@ -42,6 +42,9 @@ Uso:
   TabWonDBC --testar <arquivo.dbc>...             verifica a integridade (CRC e tamanho) sem gravar nada
 
 Opções:
+  --compressao C compressão do Parquet: zstd (padrão), snappy, lz4, gzip ou brotli
+  --nivel N      nível da compressão: zstd 1 a 22 (padrão 3), gzip 1, 6 ou 9 (padrão 6),
+                 brotli 0 a 11 (padrão 5); snappy e lz4 não têm níveis
   --rowgroup N   linhas por row group do Parquet (padrão 1000000; 0 = um só, como a versão antiga)
   --threads N    threads de conversão por arquivo (padrão: núcleos da máquina)
   --jobs N       no modo --lote, quantos arquivos converter ao mesmo tempo (padrão: núcleos/2)
@@ -86,6 +89,8 @@ Opções:
             string loteDir = null;
             int jobs = Math.Max(1, Environment.ProcessorCount / 2);
             var pos = new List<string>();
+            string compressao = "zstd";
+            int? nivel = null;
 
             try
             {
@@ -94,6 +99,8 @@ Opções:
                     string a = args[i];
                     switch (a.ToLowerInvariant())
                     {
+                        case "--compressao": case "--compression": compressao = args[++i]; break;
+                        case "--nivel": case "--level": nivel = int.Parse(args[++i]); break;
                         case "--rowgroup": opt.RowGroupSize = int.Parse(args[++i]); break;
                         case "--threads": opt.Threads = Math.Max(1, int.Parse(args[++i])); break;
                         case "--jobs": jobs = Math.Max(1, int.Parse(args[++i])); break;
@@ -108,6 +115,12 @@ Opções:
             catch (Exception)
             {
                 Console.Error.WriteLine(Uso);
+                return 1;
+            }
+            try { Compressao.Definir(compressao, nivel); }
+            catch (ArgumentException ex)
+            {
+                Console.Error.WriteLine($"ERRO: {ex.Message}");
                 return 1;
             }
 

@@ -22,6 +22,22 @@ COMO USAR (VERSÃO PORTÁTIL, SEM INSTALADOR)
    Windows prepara o programa (e o antivírus o verifica). As
    seguintes são bem mais rápidas.
 
+ZIP COMPLETO OU MINI
+--------------------
+O zip Completo já traz tudo. O zip Mini é bem menor: traz tudo, menos a
+pasta TabWon_dependencias\, e serve para atualizar uma pasta que já tem
+o TabWon. Se o TabWon não abrir depois de usar o zip Mini, extraia o zip
+Completo por cima.
+
+ABERTURA RÁPIDA NA REDE
+-----------------------
+Com o TabWon numa pasta da rede, ele copia em segundo plano as suas
+dependências para uma pasta oculta do usuário neste computador
+(%LOCALAPPDATA%\TabWon\TabWon_dependencias) e passa a abrir por
+ela, bem mais rápido. As configurações, as consultas salvas e os DEFs
+continuam na pasta da rede. A opção fica em Configurações avançadas
+(Shift + clique na ⚙) e vem marcada.
+
 Não precisa de administrador, mas o usuário precisa de permissão de
 gravação na pasta do TabWon. Nada do TabWin é apagado ou alterado:
 o TabWon só acrescenta TabWon.exe, TabWon_tabulador.exe,

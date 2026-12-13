@@ -22,7 +22,6 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Snappier;
 
 namespace TabWonDBC
 {
@@ -34,7 +33,8 @@ namespace TabWonDBC
     ///   decimal -> required DOUBLE
     ///   data    -> required INT96
     ///   lógico  -> required BOOLEAN
-    /// Compressão Snappy. Cada coluna de um row group é codificada em paralelo.
+    /// Compressão configurável (veja Compressao.cs; padrão zstd nível 3). Cada coluna de um row group
+    /// é codificada em paralelo.
     /// </summary>
     internal sealed class PqFileWriter : IDisposable
     {
@@ -143,7 +143,7 @@ namespace TabWonDBC
                     foreach (int e in m.Encodings) t.ListI32(e);
                     t.ListBegin(3, Thrift.TBinary, 1);
                     t.ListStr(_fields[c].Name);
-                    t.I32(4, 1);                           // SNAPPY
+                    t.I32(4, Compressao.Codec);            // codec das páginas (CompressionCodec)
                     t.I64(5, m.NumValues);
                     t.I64(6, m.Uncompressed);
                     t.I64(7, m.Compressed);
@@ -163,7 +163,7 @@ namespace TabWonDBC
                 t.I16(7, (short)gi);
                 t.StructEnd();
             }
-            t.Str(6, "TabWonDBC 2.0 (formato compatível com Parquet.Net 4)");
+            t.Str(6, "TabWonDBC 2.3 (formato compatível com Parquet.Net 4; compressão " + Compressao.Descricao + ")");
             t.StructEnd();
 
             _out.Write(t.Buffer, 0, t.Length);
@@ -241,9 +241,9 @@ namespace TabWonDBC
         private static void WritePage(Out o, PqFileWriter.ChunkMeta m, bool dictionary, int numValues, int encoding,
                                       byte[] body, int bodyLen)
         {
-            int max = Snappy.GetMaxCompressedLength(bodyLen);
+            int max = Compressao.Limite(bodyLen);
             if (_comp == null || _comp.Length < max) _comp = GC.AllocateUninitializedArray<byte>(Math.Max(max, 1 << 20));
-            int clen = Snappy.Compress(body.AsSpan(0, bodyLen), _comp);
+            int clen = Compressao.Comprimir(body.AsSpan(0, bodyLen), _comp);
 
             var t = new Thrift(64);
             t.StructBegin();
