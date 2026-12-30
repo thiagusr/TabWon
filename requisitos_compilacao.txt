@@ -1,0 +1,26 @@
+# TabWon - versões das bibliotecas usadas para compilar (compilar.bat)
+# Todas fixas: o TabWon_tabulador.exe e a pasta TabWon_dependencias precisam sair das mesmas versões.
+# Só troque uma versão de propósito, testando antes; depois disso, atualize com o instalador ou o zip Completo.
+pandas==3.1.2
+numpy==2.5.5
+duckdb==2.0.1
+pyarrow==26.0.1
+openpyxl==3.1.5
+et-xmlfile==2.0.0
+matplotlib==3.11.2
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+kiwisolver==1.5.1
+packaging==26.4
+pyparsing==3.3.3
+python-dateutil==4.0.0
+tzdata==2026.6
+pillow==13.0.0
+pywin32==312
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+altgraph==0.17.5
+pefile==2024.8.26
+pywin32-ctypes==0.2.3
+setuptools==84.2.1

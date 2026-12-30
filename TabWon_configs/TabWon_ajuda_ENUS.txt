@@ -1,6 +1,6 @@
 TabWon — Help Guide
 
-Version: 1.00.7
+Version: 1.00.8
 
 
 === About this guide
@@ -405,6 +405,10 @@ phrases. You can *cancel at any time* by clicking "Cancel".
 *Save records:* check the "💾 Save records" box before running to
 choose, at the end, fields from the DBC files and save the records to
 XLSX (see the *Save records* section).
+
+*Compare tabulations:* check the "⚖ Compare tabulations" box and two or
+more files to run the same tabulation on each file, separately, and
+save the comparison to XLSX (see the *Compare tabulations* section).
 
 *If the button is gray*, see the *Common problems* section.
 
@@ -1109,6 +1113,39 @@ with TabWon's standard formatting. When it finishes, you can open the
 file or the folder.
 
 
+=== Compare tabulations
+
+With the *⚖ Compare tabulations* box checked (it starts unchecked and
+does not go into the log) and two or more files selected in *Files*,
+*Run Tabulation* runs the same tabulation on each file, one at a time,
+instead of adding the files up in a single tabulation:
+
+  a) First TabWon asks where to save the XLSX;
+  b) A window shows the progress, tabulation by tabulation;
+  c) The XLSX has one sheet per file, named after the file and in the
+     order of the names, and last the *Diferenças* sheet.
+
+The *Diferenças* sheet joins the rows and the columns of all the
+tabulations:
+
+  • in yellow, the cells with different values, with the value of each
+    file (for example, "PA2601: 10 | PA2602: 12");
+  • in orange, the rows or columns missing in some file;
+  • in pink, in the first column, the rows with at least one
+    difference;
+  • equal cells show the normal value.
+
+Below the table is the *List of differences*: one row per different
+cell, with the value of each file and the difference between the
+largest and the smallest. When there is no difference, the sheet says
+that the tabulations are the same. When it finishes, you can open the
+file or the folder.
+
+*Compare tabulations* and *Save records* do not work together: checking
+one box disables the other. With the box checked and only one file
+selected, the Run button is gray.
+
+
 === DBC cache
 
 On the first reading of a DBC, TabWon converts the file to Parquet and
@@ -1269,27 +1306,29 @@ night) and *<model>_alertas.png* (messages).
 
 *Creating a new model:* each button PNG is a grid of 8 columns of
 24 × 24 pixel cells with a transparent background, in three parts of
-12 rows each, in the same order: part A for light or neutral buttons,
+13 rows each, in the same order: part A for light or neutral buttons,
 part B with white drawings for dark buttons and part C with dark
 drawings for light colored buttons (orange, yellow). TabWon picks the
 part by the color of each button. The alerts file has 4 cells
 of 48 × 48: information, warning, error and question. Icon order:
 
-  soma, subtracao, multiplicacao, divisao, porcentagem, datas, funcoes,
-  estatistica, grafico, busca, desfazer, refazer, claro, escuro,
-  automatico, menu, baixados, xlsx, csv, copiar, nova_consulta,
-  coluna_mais, editar_mover, excluir, detalhes, lista, limpar, inicio,
-  ok, editar, salvar, executar, pasta, pasta_aberta, arquivo, aviso,
-  fechar, paleta, anterior, adicionar, marcar, desmarcar, descer,
-  subir, novo, gerar, ver, fixar, exportar, idioma, usuario, cadeado,
-  novidades, teclado, ajuda, info, dica, numeros, sql, virar,
-  conversor, atualizar, mover, imagem, autoajustar, processando,
-  recentes, importar, cancelar, proximo, g_barras_verticais,
-  g_barras_horizontais, g_pizza, g_area, g_scatter,
-  g_barras_empilhadas, g_barras_100, g_linhas, g_series_multi,
-  g_histograma, g_pareto, g_heatmap, g_circular_bar, g_velocimetro,
-  g_linear_gauge, g_boxplot, g_dispersao, g_piramide, g_rosca,
-  g_treemap.
+  soma, subtracao, multiplicacao, divisao, porcentagem, datas,
+  funcoes, estatistica, grafico, busca, desfazer, refazer, claro,
+  escuro, automatico, menu, baixados, xlsx, csv, copiar,
+  nova_consulta, coluna_mais, editar_mover, excluir, detalhes,
+  lista, limpar, inicio, ok, editar, salvar, executar, pasta,
+  pasta_aberta, arquivo, aviso, fechar, paleta, anterior, adicionar,
+  marcar, desmarcar, descer, subir, novo, gerar, ver, fixar,
+  exportar, idioma, usuario, cadeado, novidades, teclado, ajuda,
+  info, dica, numeros, sql, virar, conversor, atualizar, mover,
+  imagem, autoajustar, processando, recentes, importar, cancelar,
+  proximo, g_barras_verticais, g_barras_horizontais, g_pizza,
+  g_area, g_scatter, g_barras_empilhadas, g_barras_100, g_linhas,
+  g_series_multi, g_histograma, g_pareto, g_heatmap, g_circular_bar,
+  g_velocimetro, g_linear_gauge, g_boxplot, g_dispersao, g_piramide,
+  g_rosca, g_treemap, estrutura, analises, ligacoes, redefinir,
+  aplicar_diagrama, condicoes, limpar_filtros, calculadora,
+  comparar.
 
 The installation default model and the model list are in the
 *[icones]* section of *TabWon_configs.ini* (Shift + click on ⚙ →
@@ -1695,6 +1734,11 @@ and two zips. The *Complete* zip has everything. The *Mini* zip is much
 smaller: it has everything except the *TabWon_dependencias* folder, and
 is meant to update a folder that already has TabWon. If TabWon does not
 start after using the Mini zip, extract the Complete zip over it.
+
+On startup, TabWon checks whether *TabWon_tabulador.exe* and the
+*TabWon_dependencias* folder come from the same build. If they do not
+(for example, a Mini zip over a folder with libraries from another
+version), a message asks for the Complete zip or the installer.
 
 
 === Query in progress after an unexpected shutdown

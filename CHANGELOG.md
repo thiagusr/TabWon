@@ -6,6 +6,16 @@ programa, em *⚙ → Novidades da versão*. Baixe somente das fontes oficiais:
 
 ---
 
+## 1.00.8 — 29/12/2026
+
+- Comparar tabulações, na caixa abaixo de Salvar registros, com ícone próprio: com dois ou mais arquivos marcados, a mesma tabulação é feita em cada arquivo, separadamente, e o resultado é um XLSX com uma planilha por arquivo e, na última (Diferenças), as células diferentes destacadas, as linhas e colunas que faltam em algum arquivo e a lista das diferenças. Não pode ser marcada junto com Salvar registros.
+- Ícone novo, comparar (uma balança), nos 20 modelos de ícones, na posição 99 de cada parte das folhas (3ª coluna da última linha). Quem criou um modelo próprio pode acrescentá-lo nessa posição; sem ele, a caixa aparece sem ícone.
+- Na tabela de resultados, a linha TOTAL selecionada fica num tom mais forte do amarelo dela, como as linhas intercaladas ficam num tom mais escuro do azul da seleção.
+- Compilação com as versões das bibliotecas fixadas em requisitos_compilacao.txt (numpy 2.5.5, pyarrow 26.0.1 e as demais da 1.00.7). O numpy 2.6.0, lançado em 28/12/2026, deixava o TabWon_tabulador.exe novo incompatível com a pasta TabWon_dependencias já instalada, e o TabWon fechava ao abrir com o erro "name 'issubdtype' is not defined".
+- Ao abrir, o TabWon confere se o TabWon_tabulador.exe e a pasta TabWon_dependencias são da mesma compilação e, se não forem, explica o que fazer (extrair o zip Completo ou usar o instalador), em vez de fechar com um erro do Python.
+
+---
+
 ## 1.00.7 — 13/12/2026
 
 - Guias: as instâncias passaram a se chamar Guia 1, Guia 2, Guia 3…, e o botão Nova guia fica oculto quando o limite nas Configurações avançadas é 1.

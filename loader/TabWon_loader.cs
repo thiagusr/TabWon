@@ -17,9 +17,9 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("TabWon")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Thiago Rodrigues - GNU GPL v3")]
 [assembly: AssemblyTrademark("TabWon")]
-[assembly: AssemblyVersion("1.0.7.0")]
-[assembly: AssemblyFileVersion("1.0.7.0")]
-[assembly: AssemblyInformationalVersion("1.00.7")]
+[assembly: AssemblyVersion("1.0.8.0")]
+[assembly: AssemblyFileVersion("1.0.8.0")]
+[assembly: AssemblyInformationalVersion("1.00.8")]
 [assembly: ComVisible(false)]
 
 namespace TabWonLoader

@@ -5,7 +5,7 @@
 <h3 align="center">Tabulador Livre de dados do SUS</h3>
 
 <p align="center">
-  Versão 1.00.7 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
+  Versão 1.00.8 · Windows · Código aberto (GPL-3.0) · Funciona 100% no seu computador
 </p>
 
 ---
@@ -58,7 +58,7 @@ existiria.
 
 ### Fase de testes e versão oficial
 
-O TabWon está na **versão 1.00.7, em fase de testes**. Antes da versão oficial, o programa passa
+O TabWon está na **versão 1.00.8, em fase de testes**. Antes da versão oficial, o programa passa
 por **três etapas de testes**, cada uma com um número mínimo de pessoas:
 
 |Etapa|Testadores (mínimo)|Objetivo|
@@ -131,6 +131,10 @@ trate cada DBC como uma consulta e grave em XLSX com log (um arquivo ou uma plan
 log ou TXT alinhado com log, com os nomes `01_nome`, `02_nome`… (num arquivo só, as planilhas `01_Plan`,
 `02_Plan`… e um Índice com links e um comentário opcional). Podem ser **privadas** (identificador Particular,
 visíveis só para quem criou), publicadas depois ou compartilhadas como cópia com outro usuário.
+* **Comparar tabulações:** marque dois ou mais arquivos e a caixa **⚖ Comparar tabulações** para fazer a
+mesma tabulação em cada arquivo, separadamente, e gravar um XLSX com uma planilha por arquivo e, na
+última, as diferenças destacadas, como as células diferentes, as linhas e colunas que faltam em algum
+arquivo e a lista das diferenças.
 * **Análises cruzadas:** ligue campos de vários DBF arrastando um até o outro, como no Access,
 monte as condições numa lista legível, edite o SQL e aplique-o de volta no diagrama, desfaça e refaça,
 veja o resultado e salve em TXT, XLSX ou CSV, numa tela própria; as análises podem ser salvas e reabertas.
@@ -219,6 +223,7 @@ TabWon/
 ├─ TabWon.py              programa principal (código-fonte)
 ├─ TabWon.spec            roteiro de compilação do PyInstaller
 ├─ compilar.bat           compila o TabWon com um duplo clique
+├─ requisitos_compilacao.txt  versões fixas das bibliotecas usadas na compilação
 ├─ dicionario_funcoes.md  referência das funções do código-fonte
 ├─ README.md              este arquivo
 ├─ CHANGELOG.md           o que mudou em cada versão
@@ -368,6 +373,7 @@ e todo o resto (configurações, DEFs, CNVs, DBCs) fica do lado de fora, editáv
    * `TabWon.py`
    * `TabWon.spec`
    * `compilar.bat`
+   * `requisitos_compilacao.txt`
    * `TabWon_configs\TabWon_icos.ico`
    * a pasta `TabWonDBC` (com o .NET 8 SDK instalado, o TabWonDBC é compilado junto; sem ele, deixe
    o `TabWonDBC.exe` em `TabWon_configs`, veja a [seção 9](#9-compilar-o-tabwondbc))
@@ -379,7 +385,7 @@ e todo o resto (configurações, DEFs, CNVs, DBCs) fica do lado de fora, editáv
    procura o Python pelo `py`, pelo `python` e nas pastas de instalação padrão, e ignora o atalho da
    Microsoft Store. Se o ambiente estiver incompleto (por exemplo, sem o `activate.bat`, ou criado
    com um Python que foi desinstalado), ele é apagado e criado de novo;
-   * baixa as bibliotecas e o PyInstaller;
+   * baixa as bibliotecas e o PyInstaller nas versões fixadas em `requisitos_compilacao.txt`;
    * gera o programa principal (`TabWon_tabulador.exe`);
    * compila o TabWonDBC (`TabWonDBC.exe`) a partir de uma cópia da pasta `TabWonDBC`, sem
    alterar a original;
@@ -410,6 +416,15 @@ Cada versão é publicada num instalador e em dois zips:
 * `TabWon_<versão>_mini.zip`: traz tudo, menos a pasta `TabWon_dependencias`; serve para atualizar uma
 pasta que já tem o TabWon. Se o TabWon não abrir depois de usar o zip Mini, extraia o zip Completo por
 cima.
+
+**Versões das bibliotecas:** o `compilar.bat` instala as versões fixadas em `requisitos_compilacao.txt`,
+e não as mais novas do dia. O `TabWon_tabulador.exe` leva dentro a parte em Python das bibliotecas, e a
+pasta `TabWon_dependencias` leva a parte compilada; as duas precisam ser da mesma versão. Com as versões
+fixas, uma compilação nova continua combinando com a `TabWon_dependencias` que já está instalada, e o zip
+Mini continua servindo. Para trocar uma versão, altere o arquivo, teste e publique a atualização pelo
+instalador ou pelo zip Completo. A compilação grava uma assinatura das bibliotecas dentro do executável
+e no arquivo `TabWon_dependencias\TabWon_bibliotecas.txt`; se as duas forem diferentes, o TabWon avisa
+ao abrir e pede o zip Completo ou o instalador, em vez de fechar com um erro do Python.
 
 A primeira compilação leva alguns minutos. Se você mantiver a pasta `Compilado`, as seguintes são
 mais rápidas, porque o ambiente Python já está pronto. Se aparecer um erro

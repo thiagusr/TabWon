@@ -1,6 +1,6 @@
 TabWon — Guía de Ayuda
 
-Versión: 1.00.7
+Versión: 1.00.8
 
 
 === Acerca de esta guía
@@ -420,6 +420,11 @@ haciendo clic en "Cancelar".
 *Guardar registros:* marca la casilla "💾 Guardar registros" antes de
 ejecutar para, al final, elegir campos de los archivos DBC y grabar los
 registros en XLSX (ver la sección *Guardar registros*).
+
+*Comparar tabulaciones:* marca la casilla "⚖ Comparar tabulaciones" y
+dos o más archivos para hacer la misma tabulación en cada archivo, por
+separado, y grabar la comparación en XLSX (ver la sección *Comparar
+tabulaciones*).
 
 *Si el botón está gris*, consulta la sección *Problemas comunes*.
 
@@ -1162,6 +1167,39 @@ mismos filtros), con el formato estándar de TabWon. Al terminar, puedes
 abrir el archivo o la carpeta.
 
 
+=== Comparar tabulaciones
+
+Con la casilla *⚖ Comparar tabulaciones* marcada (viene desmarcada y no
+va al log) y dos o más archivos seleccionados en *Archivos*, *Ejecutar
+Tabulación* hace la misma tabulación en cada archivo, uno a la vez, en
+lugar de sumar los archivos en una sola tabulación:
+
+  a) Primero TabWon pregunta dónde grabar el XLSX;
+  b) Una ventana muestra el avance, tabulación por tabulación;
+  c) El XLSX tiene una hoja por archivo, con el nombre del archivo y en
+     el orden de los nombres, y al final la hoja *Diferenças*.
+
+La hoja *Diferenças* junta las filas y las columnas de todas las
+tabulaciones:
+
+  • en amarillo, las celdas con valores diferentes, con el valor de
+    cada archivo (por ejemplo, "PA2601: 10 | PA2602: 12");
+  • en naranja, las filas o columnas que faltan en algún archivo;
+  • en rosa, en la primera columna, las filas con al menos una
+    diferencia;
+  • las celdas iguales muestran el valor normal.
+
+Debajo del cuadro está la *Lista de las diferencias*: una fila por
+celda diferente, con el valor de cada archivo y la diferencia entre el
+mayor y el menor. Cuando no hay diferencia, la hoja avisa que las
+tabulaciones son iguales. Al terminar, puedes abrir el archivo o la
+carpeta.
+
+*Comparar tabulaciones* y *Guardar registros* no funcionan juntas:
+marcar una casilla deshabilita la otra. Con la casilla marcada y un
+solo archivo seleccionado, el botón Ejecutar queda gris.
+
+
 === Caché de DBC
 
 En la primera lectura de un DBC, TabWon convierte el archivo a Parquet
@@ -1326,28 +1364,30 @@ automático de noche) y *<modelo>_alertas.png* (avisos).
 
 *Crear un modelo nuevo:* cada PNG de botones es una cuadrícula de 8
 columnas con celdas de 24 × 24 píxeles y fondo transparente, en tres
-partes de 12 filas cada una, en el mismo orden: la parte A para
+partes de 13 filas cada una, en el mismo orden: la parte A para
 botones claros o neutros, la parte B con dibujos blancos para botones
 oscuros y la parte C con dibujos oscuros para botones de color claro
 (naranja, amarillo). TabWon elige la parte según el color del botón.
 El archivo de alertas tiene 4 celdas de 48 × 48: información, aviso,
 error y pregunta. Orden de los íconos:
 
-  soma, subtracao, multiplicacao, divisao, porcentagem, datas, funcoes,
-  estatistica, grafico, busca, desfazer, refazer, claro, escuro,
-  automatico, menu, baixados, xlsx, csv, copiar, nova_consulta,
-  coluna_mais, editar_mover, excluir, detalhes, lista, limpar, inicio,
-  ok, editar, salvar, executar, pasta, pasta_aberta, arquivo, aviso,
-  fechar, paleta, anterior, adicionar, marcar, desmarcar, descer,
-  subir, novo, gerar, ver, fixar, exportar, idioma, usuario, cadeado,
-  novidades, teclado, ajuda, info, dica, numeros, sql, virar,
-  conversor, atualizar, mover, imagem, autoajustar, processando,
-  recentes, importar, cancelar, proximo, g_barras_verticais,
-  g_barras_horizontais, g_pizza, g_area, g_scatter,
-  g_barras_empilhadas, g_barras_100, g_linhas, g_series_multi,
-  g_histograma, g_pareto, g_heatmap, g_circular_bar, g_velocimetro,
-  g_linear_gauge, g_boxplot, g_dispersao, g_piramide, g_rosca,
-  g_treemap.
+  soma, subtracao, multiplicacao, divisao, porcentagem, datas,
+  funcoes, estatistica, grafico, busca, desfazer, refazer, claro,
+  escuro, automatico, menu, baixados, xlsx, csv, copiar,
+  nova_consulta, coluna_mais, editar_mover, excluir, detalhes,
+  lista, limpar, inicio, ok, editar, salvar, executar, pasta,
+  pasta_aberta, arquivo, aviso, fechar, paleta, anterior, adicionar,
+  marcar, desmarcar, descer, subir, novo, gerar, ver, fixar,
+  exportar, idioma, usuario, cadeado, novidades, teclado, ajuda,
+  info, dica, numeros, sql, virar, conversor, atualizar, mover,
+  imagem, autoajustar, processando, recentes, importar, cancelar,
+  proximo, g_barras_verticais, g_barras_horizontais, g_pizza,
+  g_area, g_scatter, g_barras_empilhadas, g_barras_100, g_linhas,
+  g_series_multi, g_histograma, g_pareto, g_heatmap, g_circular_bar,
+  g_velocimetro, g_linear_gauge, g_boxplot, g_dispersao, g_piramide,
+  g_rosca, g_treemap, estrutura, analises, ligacoes, redefinir,
+  aplicar_diagrama, condicoes, limpar_filtros, calculadora,
+  comparar.
 
 El modelo predeterminado y la lista de modelos están en la sección
 *[icones]* de *TabWon_configs.ini* (Shift + clic en ⚙ → pestaña
@@ -1771,6 +1811,11 @@ en dos zips. El zip *Completo* trae todo. El zip *Mini* es mucho más
 pequeño: trae todo, menos la carpeta *TabWon_dependencias*, y sirve para
 actualizar una carpeta que ya tiene TabWon. Si TabWon no abre después de
 usar el zip Mini, extrae el zip Completo encima.
+
+Al abrir, TabWon comprueba si el *TabWon_tabulador.exe* y la carpeta
+*TabWon_dependencias* son de la misma compilación. Si no lo son (por
+ejemplo, un zip Mini encima de una carpeta con bibliotecas de otra
+versión), aparece un aviso que pide el zip Completo o el instalador.
 
 
 === Consulta en curso después de un cierre inesperado

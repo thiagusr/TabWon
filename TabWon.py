@@ -26,12 +26,49 @@ import unicodedata
 import time
 from datetime import timedelta, datetime, date
 
+
+def _avisar_dependencias_trocadas(detalhe):
+    texto = ("O TabWon não pode abrir: o TabWon_tabulador.exe e a pasta TabWon_dependencias são de compilações "
+             "diferentes.\n\nIsso acontece quando só uma parte do TabWon foi atualizada, por exemplo com o zip Mini "
+             "por cima de uma pasta cujas dependências foram geradas com outras versões das bibliotecas.\n\n"
+             "Para resolver, extraia o zip Completo por cima desta pasta ou use o instalador.\n\n"
+             "Detalhe técnico: " + str(detalhe)[:400])
+    try:
+        raiz = tk.Tk(); raiz.withdraw()
+        messagebox.showerror("TabWon", texto, parent=raiz)
+        raiz.destroy()
+    except Exception:
+        try: sys.stderr.write(texto + "\n")
+        except Exception: pass
+    sys.exit(1)
+
+
+def _conferir_dependencias():
+    if not getattr(sys, "frozen", False): return
+    try:
+        import TabWon_bibliotecas as _tb
+        esperada = str(getattr(_tb, "ASSINATURA", "")).strip()
+    except Exception: return
+    pasta = getattr(sys, "_MEIPASS", "") or os.path.dirname(os.path.abspath(sys.executable))
+    try:
+        with open(os.path.join(pasta, "TabWon_bibliotecas.txt"), encoding="utf-8") as f: achada = f.readline().strip()
+    except Exception:
+        achada = ""
+    if esperada and achada and achada != esperada:
+        _avisar_dependencias_trocadas(f"assinatura das bibliotecas {achada}, esperada {esperada}")
+
+
+_conferir_dependencias()
+
 try:
     from PIL import Image, ImageTk, ImageDraw, ImageFont
     import numpy as np
     HAS_PIL = True
 except ImportError:
     HAS_PIL = False
+except Exception as _ex_dep:
+    if getattr(sys, "frozen", False): _avisar_dependencias_trocadas(f"{type(_ex_dep).__name__}: {_ex_dep}")
+    raise
 
 HAS_MPL = importlib.util.find_spec("matplotlib") is not None
 Figure = None
@@ -116,7 +153,7 @@ def _pre_carregar_modulos():
         except Exception as ex: _log(f"Pré-carga de módulos: {ex}")
     _log(f"Módulos de dados carregados em segundo plano em {time.time() - t0:.1f} s.")
 
-VERSAO = "1.00.7"
+VERSAO = "1.00.8"
 COR_FUNDO = "#F5F5F5"
 COR_SUPER_LOG = "#1565C0"
 COR_TRAVADO = "#ECECEC"
@@ -2941,6 +2978,41 @@ TEXTOS_PT = {
     'TX_NO_PROXIMO_LOGON_O_ATALHO_E_REFEITO': '• no próximo logon, o atalho é refeito no próprio computador do usuário',
     'TX_NOV_CONVERSOR_MODAL': 'Enquanto o Conversor DBF ⟺ DBC está aberto, a janela principal fica bloqueada, como nas outras janelas de configuração.',
     'TX_NOV_SELECAO_INTERCALADA': 'Na tabela de resultados, as células selecionadas mantêm as cores intercaladas das linhas, num tom de azul mais escuro nas linhas alternadas.',
+    'CK_COMPARAR_TABULACOES': '⚖ Comparar tabulações',
+    'TT_FAZ_A_MESMA_TABULACAO_EM_CADA': 'Faz a mesma tabulação em cada arquivo DBC marcado, um de cada vez, e grava um XLSX\ncom uma planilha por arquivo e, na última, as diferenças destacadas.\nMarque dois ou mais arquivos. Não funciona junto com Salvar registros.',
+    'TX_COMPARAR_TABULACOES_SELECIONE': '• Comparar tabulações: selecione dois ou mais arquivos DBC',
+    'TX_COMPARAR_TABULACOES': 'Comparar tabulações',
+    'TX_NAO_FOI_POSSIVEL_MONTAR_O_LOG': 'Não foi possível montar o log desta tabulação.',
+    'TX_SELECIONE_DOIS_OU_MAIS_ARQUIVOS': 'Selecione dois ou mais arquivos DBC para comparar.',
+    'TX_COMPARANDO_AS_TABULACOES': 'Comparando as tabulações. Aguarde…',
+    'LB_COMPARAR_TABULACOES': '⚖  Comparar tabulações',
+    'TX_AGUARDE_AO_TERMINAR_COMPARACAO': 'Aguarde: ao terminar, o TabWon avisa e oferece abrir o arquivo da comparação.',
+    'TX_AUSENTE': 'ausente',
+    'TX_COMPARACAO_DE_TABULACOES': 'Comparação de tabulações',
+    'TX_A_MESMA_TABULACAO_FOI_FEITA': 'A mesma tabulação foi feita em cada arquivo, separadamente. Cada arquivo tem a sua planilha; esta mostra onde os resultados são diferentes.',
+    'TX_ARQUIVOS_COMPARADOS': 'Arquivos comparados:',
+    'TX_CELULAS_COM_VALORES_DIFERENTES': '{1} célula(s) com valores diferentes',
+    'TX_LINHAS_QUE_NAO_APARECEM': '{1} linha(s) que não aparecem em todos os arquivos',
+    'TX_COLUNAS_QUE_NAO_APARECEM': '{1} coluna(s) que não aparecem em todos os arquivos',
+    'TX_NENHUMA_DIFERENCA_AS_TABULACOES': 'Nenhuma diferença: as {1} tabulações são iguais.',
+    'TX_DIFERENCAS_ENCONTRADAS': 'Diferenças encontradas: {1}.',
+    'TX_DIFERENTE': 'Diferente',
+    'TX_AUSENTE_2': 'Ausente',
+    'TX_OS_ARQUIVOS_TEM_VALORES': 'os arquivos têm valores diferentes; a célula mostra o valor de cada um',
+    'TX_A_LINHA_OU_A_COLUNA_NAO_EXISTE': 'a linha ou a coluna não existe em algum dos arquivos',
+    'TX_LINHA_COM_PELO_MENOS_UMA': 'linha com pelo menos uma diferença',
+    'TX_LISTA_DAS_DIFERENCAS': 'Lista das diferenças',
+    'TX_DIFERENCA_MAIOR_MENOS_MENOR': 'Diferença (maior − menor)',
+    'TX_GRAVANDO_A_COMPARACAO': 'Gravando a comparação…',
+    'TX_SO_UMA_TABULACAO_FOI_CONCLUIDA': 'Só uma tabulação foi concluída: não houve o que comparar.',
+    'TX_VEJA_A_ULTIMA_PLANILHA': 'Veja a última planilha, Diferenças.',
+    'TX_NAO_FOI_POSSIVEL_GRAVAR_COMPARACAO': 'Não foi possível gravar a comparação: {1}',
+    'TX_NENHUMA_TABULACAO_FOI_CONCLUIDA': 'Nenhuma tabulação foi concluída; nada foi gravado.',
+    'TX_NOV_COMPARAR_TABULACOES': 'Comparar tabulações, na caixa abaixo de Salvar registros, com ícone próprio: com dois ou mais arquivos marcados, a mesma tabulação é feita em cada arquivo, separadamente, e o resultado é um XLSX com uma planilha por arquivo e, na última (Diferenças), as células diferentes destacadas, as linhas e colunas que faltam em algum arquivo e a lista das diferenças. Não pode ser marcada junto com Salvar registros.',
+    'TX_NOV_ICONE_COMPARAR': 'Ícone novo, comparar (uma balança), nos 20 modelos de ícones, na posição 99 de cada parte das folhas (3ª coluna da última linha). Quem criou um modelo próprio pode acrescentá-lo nessa posição; sem ele, a caixa aparece sem ícone.',
+    'TX_NOV_TOTAL_SELECIONADO': 'Na tabela de resultados, a linha TOTAL selecionada fica num tom mais forte do amarelo dela, como as linhas intercaladas ficam num tom mais escuro do azul da seleção.',
+    'TX_NOV_BIBLIOTECAS_FIXAS': 'Compilação com as versões das bibliotecas fixadas em requisitos_compilacao.txt (numpy 2.5.5, pyarrow 26.0.1 e as demais da 1.00.7). O numpy 2.6.0, lançado em 28/12/2026, deixava o TabWon_tabulador.exe novo incompatível com a pasta TabWon_dependencias já instalada, e o TabWon fechava ao abrir com o erro "name \'issubdtype\' is not defined".',
+    'TX_NOV_CONFERE_DEPENDENCIAS': 'Ao abrir, o TabWon confere se o TabWon_tabulador.exe e a pasta TabWon_dependencias são da mesma compilação e, se não forem, explica o que fazer (extrair o zip Completo ou usar o instalador), em vez de fechar com um erro do Python.',
 }
 
 
@@ -3323,7 +3395,7 @@ ICONES_ORDEM = ["soma", "subtracao", "multiplicacao", "divisao", "porcentagem", 
                 "g_barras_100", "g_linhas", "g_series_multi", "g_histograma", "g_pareto", "g_heatmap", "g_circular_bar",
                 "g_velocimetro", "g_linear_gauge", "g_boxplot", "g_dispersao", "g_piramide", "g_rosca", "g_treemap",
                 "estrutura", "analises", "ligacoes", "redefinir", "aplicar_diagrama", "condicoes", "limpar_filtros",
-                "calculadora"]
+                "calculadora", "comparar"]
 ICONES_ALERTAS = ["info", "warning", "error", "question"]
 ICONES_COLUNAS = 8
 _MODELOS_ICONES_PADRAO = ["Linear", "Linear Grafite", "Linear Colorido", "Fino", "Fino Preto", "Grosso",
@@ -3346,7 +3418,7 @@ _EMOJI_ICONE = {"✓": "ok", "✔": "ok", "✎": "editar", "✏": "editar", "�
                 "⏳": "processando", "🕘": "recentes", "📥": "importar", "⮐": "nova_consulta",
                 "🔗": "ligacoes", "🧾": "estrutura", "📗": "xlsx", "📑": "csv", "🔀": "analises", "👥": "usuario", "⚡": "gerar", "🏠": "inicio",
                 "↶": "desfazer", "↷": "refazer", "⟲": "redefinir", "⤵": "aplicar_diagrama", "▽": "condicoes",
-                "⊘": "limpar_filtros"}
+                "⊘": "limpar_filtros", "⚖": "comparar"}
 _RE_IC_PREFIXO = re.compile(r"^(\S+)(\s+)(\S.*)$", re.S)
 _RE_IC_SUFIXO = re.compile(r"^(.*\S)\s+(\S+)$", re.S)
 _SUFIXO_ICONE = {"▶": "proximo", "→": "proximo", "➜": "proximo", "▼": "descer", "▲": "subir", "◀": "anterior"}
@@ -4261,6 +4333,13 @@ def _excluir_itens_privados_usuario(usuario=None):
 
 
 HISTORICO_VERSOES = [
+    ("1.00.8", "29/12/2026", [
+        'Comparar tabulações, na caixa abaixo de Salvar registros, com ícone próprio: com dois ou mais arquivos marcados, a mesma tabulação é feita em cada arquivo, separadamente, e o resultado é um XLSX com uma planilha por arquivo e, na última (Diferenças), as células diferentes destacadas, as linhas e colunas que faltam em algum arquivo e a lista das diferenças. Não pode ser marcada junto com Salvar registros.',
+        'Ícone novo, comparar (uma balança), nos 20 modelos de ícones, na posição 99 de cada parte das folhas (3ª coluna da última linha). Quem criou um modelo próprio pode acrescentá-lo nessa posição; sem ele, a caixa aparece sem ícone.',
+        'Na tabela de resultados, a linha TOTAL selecionada fica num tom mais forte do amarelo dela, como as linhas intercaladas ficam num tom mais escuro do azul da seleção.',
+        'Compilação com as versões das bibliotecas fixadas em requisitos_compilacao.txt (numpy 2.5.5, pyarrow 26.0.1 e as demais da 1.00.7). O numpy 2.6.0, lançado em 28/12/2026, deixava o TabWon_tabulador.exe novo incompatível com a pasta TabWon_dependencias já instalada, e o TabWon fechava ao abrir com o erro "name \'issubdtype\' is not defined".',
+        'Ao abrir, o TabWon confere se o TabWon_tabulador.exe e a pasta TabWon_dependencias são da mesma compilação e, se não forem, explica o que fazer (extrair o zip Completo ou usar o instalador), em vez de fechar com um erro do Python.',
+    ]),
     ("1.00.7", "13/12/2026", [
         'Guias: as instâncias passaram a se chamar Guia 1, Guia 2, Guia 3…, e o botão Nova guia fica oculto quando o limite nas Configurações avançadas é 1.',
         'Quando as abas das guias não cabem na barra, aparece um único botão com o nome da guia atual, que abre a lista de todas as guias, com a atual marcada, para trocar de guia ou fechá-la.',
@@ -20003,11 +20082,22 @@ class TabWonApp:
         self.var_salvar_registros = tk.BooleanVar(value=False)
         self.chk_salvar_registros = tk.Checkbutton(f_opc_log, text="💾 Salvar registros",
                                                    variable=self.var_salvar_registros, bg=COR_FUNDO,
-                                                   activebackground=COR_FUNDO, font=("Arial", 9, "bold"))
+                                                   activebackground=COR_FUNDO, font=("Arial", 9, "bold"),
+                                                   command=self._ao_mudar_salvar_registros)
         self.chk_salvar_registros.pack(anchor="w", pady=(8, 0))
         _adicionar_tooltip(self.chk_salvar_registros,
                            "Após executar a tabulação, você pode escolher os campos do(s) arquivo(s) DBC e salvar\n"
                            "em XLSX todas as colunas que foram ou não usadas na consulta.")
+        self.var_comparar_tabulacoes = tk.BooleanVar(value=False)
+        self.chk_comparar_tabulacoes = tk.Checkbutton(f_opc_log, text="⚖ Comparar tabulações",
+                                                      variable=self.var_comparar_tabulacoes, bg=COR_FUNDO,
+                                                      activebackground=COR_FUNDO, font=("Arial", 9, "bold"),
+                                                      command=self._ao_mudar_comparar)
+        self.chk_comparar_tabulacoes.pack(anchor="w", pady=(2, 0))
+        _adicionar_tooltip(self.chk_comparar_tabulacoes,
+                           "Faz a mesma tabulação em cada arquivo DBC marcado, um de cada vez, e grava um XLSX\n"
+                           "com uma planilha por arquivo e, na última, as diferenças destacadas.\n"
+                           "Marque dois ou mais arquivos. Não funciona junto com Salvar registros.")
         self.txt_log_preview = tk.Text(self.frame_log_ref, height=8, bg="#FFFFFF",
                                         font=("Consolas", 8), wrap="word", relief="solid", bd=1,
                                         fg=(COR_SUPER_LOG if self._atos_log_origem else "black"))
@@ -20016,6 +20106,28 @@ class TabWonApp:
         self._aplicar_travamento_super_log(self._modo_super_log_travado)
         self._atualizar_log_preview(force=True)
         self._criar_botoes_tela_selecao()
+
+    def _comparar_ativo(self):
+        try: return bool(self.var_comparar_tabulacoes.get()) and self.chk_comparar_tabulacoes.winfo_exists()
+        except Exception: return False
+
+    def _ao_mudar_comparar(self):
+        try:
+            ligado = bool(self.var_comparar_tabulacoes.get())
+            if ligado: self.var_salvar_registros.set(False)
+            self.chk_salvar_registros.config(state="disabled" if ligado else "normal")
+        except Exception: pass
+        try: self.validar_botao_executar()
+        except Exception: pass
+
+    def _ao_mudar_salvar_registros(self):
+        try:
+            ligado = bool(self.var_salvar_registros.get())
+            if ligado: self.var_comparar_tabulacoes.set(False)
+            self.chk_comparar_tabulacoes.config(state="disabled" if ligado else "normal")
+        except Exception: pass
+        try: self.validar_botao_executar()
+        except Exception: pass
 
     def _travar_listbox(self, lb):
         def _bloqueia(event=None):
@@ -21075,7 +21187,7 @@ class TabWonApp:
               "t0": 0.0, "resultados": [], "msgs": [], "orig": {}, "saida": saida, "nomes": nomes, "wb": None,
               "planilhas": set()}
         if saida["um_arquivo"]:
-            st["wb"] = Workbook(); st["wb"].active.title = "Índice"
+            st["wb"] = Workbook(); st["wb"].active.title = "_tabwon_" if saida.get("comparar") else "Índice"
         self._lote = st
         for n in ("showinfo", "showwarning", "showerror"):
             st["orig"][n] = getattr(messagebox, n)
@@ -21084,18 +21196,23 @@ class TabWonApp:
         messagebox.askyesno = lambda title=None, message=None, **k: (st["msgs"].append(f"{title}: {message}"), False)[1]
         st["orig"]["askyesnocancel"] = messagebox.askyesnocancel
         messagebox.askyesnocancel = lambda title=None, message=None, **k: (st["msgs"].append(f"{title}: {message}"), None)[1]
+        comparar = bool(saida.get("comparar"))
         cobre = tk.Frame(self.root, bg=COR_FUNDO, cursor="watch")
-        tk.Label(cobre, text="⏳  " + _t("Processando as consultas em lote. Aguarde…"), bg=COR_FUNDO, fg="#455A64",
-                 font=("Arial", 14, "bold")).place(relx=0.5, rely=0.32, anchor="center")
+        tk.Label(cobre, text="⏳  " + (_t("Comparando as tabulações. Aguarde…") if comparar
+                                       else _t("Processando as consultas em lote. Aguarde…")), bg=COR_FUNDO,
+                 fg="#455A64", font=("Arial", 14, "bold")).place(relx=0.5, rely=0.32, anchor="center")
         cobre.place(x=0, y=0, relwidth=1, relheight=1); cobre.lift()
         st["cobre"] = cobre
-        p = tk.Toplevel(self.root, bg=COR_FUNDO); p.title("Consultas em lote"); p.transient(self.root)
+        p = tk.Toplevel(self.root, bg=COR_FUNDO)
+        p.title("Comparar tabulações" if comparar else "Consultas em lote"); p.transient(self.root)
         p.resizable(False, False)
-        tk.Label(p, text="▶▶  Consultas em lote", font=("Arial", 12, "bold"), bg=COR_CABECALHO, fg="white",
-                 anchor="w", padx=10, pady=6).pack(fill="x")
+        tk.Label(p, text="⚖  Comparar tabulações" if comparar else "▶▶  Consultas em lote", font=("Arial", 12, "bold"),
+                 bg=COR_CABECALHO, fg="white", anchor="w", padx=10, pady=6).pack(fill="x")
         c = tk.Frame(p, bg=COR_FUNDO, padx=16, pady=12); c.pack(fill="both", expand=True)
-        tk.Label(c, text="Aguarde: ao terminar, o TabWon avisa e oferece abrir a pasta dos arquivos.", bg=COR_FUNDO,
-                 fg="#1565C0", font=("Arial", 10, "bold"), anchor="w", justify="left").pack(fill="x", pady=(0, 6))
+        tk.Label(c, text=("Aguarde: ao terminar, o TabWon avisa e oferece abrir o arquivo da comparação." if comparar
+                          else "Aguarde: ao terminar, o TabWon avisa e oferece abrir a pasta dos arquivos."),
+                 bg=COR_FUNDO, fg="#1565C0", font=("Arial", 10, "bold"), anchor="w",
+                 justify="left").pack(fill="x", pady=(0, 6))
         st["lbl"] = tk.Label(c, text="", bg=COR_FUNDO, font=("Arial", 10), anchor="w", width=60, justify="left")
         st["lbl"].pack(fill="x")
         st["pb"] = ttk.Progressbar(c, maximum=len(tarefas), length=440); st["pb"].pack(fill="x", pady=8)
@@ -21171,6 +21288,8 @@ class TabWonApp:
 
     def _lote_gravar_resultado(self, st):
         k = st["i"]; saida = st["saida"]
+        if saida.get("comparar"):
+            return self._comparar_gravar_planilha(st)
         if saida["um_arquivo"]:
             w = max(2, len(str(len(st["itens"]))))
             base = f"{k + 1:0{w}d}_Plan"
@@ -21260,6 +21379,8 @@ class TabWonApp:
     def _lote_fim(self):
         st = self._lote; self._lote = None
         for n, f in st["orig"].items(): setattr(messagebox, n, f)
+        if st["saida"].get("comparar"):
+            self._comparar_fim(st); return
         try: st["lbl"].config(text=_t("Gravando e voltando a tela ao que era antes…")); st["janela"].update_idletasks()
         except Exception: pass
         ok = [r for r in st["resultados"] if r[1]]; falhas = [r for r in st["resultados"] if not r[1]]
@@ -21297,6 +21418,283 @@ class TabWonApp:
                            None, 0, "ok")
         if escolha == "abrir": self._abrir_pasta_lote(unico or st["pasta"])
         elif escolha == "arquivo": self._abrir_arquivo_lote(unico)
+
+    def _iniciar_comparacao(self):
+        try:
+            self._atualizar_log_preview(force=True)
+            texto = self.txt_log_preview.get("1.0", "end-1c").strip()
+        except Exception: texto = ""
+        if "[Opções]" not in texto:
+            messagebox.showwarning("Comparar tabulações", "Não foi possível montar o log desta tabulação."); return
+        dbcs = sorted((self.def_data["dbcs"][i] for i in self.lb_dbcs.curselection()),
+                      key=lambda x: os.path.basename(x).lower())
+        if len(dbcs) < 2:
+            messagebox.showwarning("Comparar tabulações", "Selecione dois ou mais arquivos DBC para comparar."); return
+        cam = self._pedir_arquivo_exportacao(
+            parent=self.root, title="Comparar tabulações", defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")],
+            initialfile=datetime.now().strftime("%Y-%m-%d_%H-%M_comparacao_tabwon.xlsx"))
+        if not cam: return
+        if not cam.lower().endswith(".xlsx"): cam += ".xlsx"
+        cam = os.path.abspath(cam)
+        entrada = {"nome": _t("Log da tela atual"), "texto": texto, "_tela": True,
+                   "super": bool(self._atos_log_origem), "sql": False}
+        tarefas = [{"entrada": entrada, "dbcs": [d], "rotulo": os.path.splitext(os.path.basename(d))[0]}
+                   for d in dbcs]
+        saida = {"formato": "xlsx", "um_arquivo": True, "comparar": True, "arquivo": cam,
+                 "nome": os.path.splitext(os.path.basename(cam))[0], "estado_tela": self._estado_tela_lote()}
+        self._iniciar_lote(tarefas, os.path.dirname(cam), None, saida)
+
+    @staticmethod
+    def _comparar_nome_planilha(rotulo, usados):
+        base = re.sub(r"[\[\]:*?/\\']", "_", str(rotulo or "")).strip() or "Tabulação"
+        base = base[:31]; nome = base; n = 2
+        while nome.lower() in usados or nome.lower() in ("diferenças", "_tabwon_"):
+            suf = f" ({n})"; nome = base[:31 - len(suf)] + suf; n += 1
+        usados.add(nome.lower())
+        return nome
+
+    def _comparar_gravar_planilha(self, st):
+        tarefa = st["itens"][st["i"]]
+        nome = self._comparar_nome_planilha(tarefa["rotulo"], st["planilhas"])
+        wb = st["wb"]
+        if wb.sheetnames == ["_tabwon_"]:
+            ws = wb.active; ws.title = nome
+        else:
+            ws = wb.create_sheet(title=nome)
+        self._preencher_planilha_resultado(ws)
+        st.setdefault("tabelas", []).append((nome, self.df_resultado.copy(), self.nome_primeira_coluna or ""))
+        return nome
+
+    @staticmethod
+    def _comparar_valor_planilha(v):
+        if v is None: return None
+        try:
+            if pd.isna(v): return ""
+        except Exception: pass
+        if isinstance(v, bool): return v
+        if hasattr(v, "item") and not isinstance(v, str):
+            try: v = v.item()
+            except Exception: pass
+        if isinstance(v, float) and v == int(v) and abs(v) < 1e15: return int(v)
+        return v
+
+    @classmethod
+    def _comparar_valor_txt(cls, v):
+        if v is None: return _t("ausente")
+        v = cls._comparar_valor_planilha(v)
+        if isinstance(v, bool): return str(v)
+        if isinstance(v, int): return f"{v:,}".replace(",", ".")
+        if isinstance(v, float): return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return str(v)
+
+    @staticmethod
+    def _comparar_iguais(a, b):
+        if a is None or b is None: return a is None and b is None
+        try: na, nb = bool(pd.isna(a)), bool(pd.isna(b))
+        except Exception: na = nb = False
+        if na or nb: return na and nb
+        try:
+            fa, fb = float(a), float(b)
+            return abs(fa - fb) <= 1e-9 * max(1.0, abs(fa), abs(fb))
+        except Exception: return str(a) == str(b)
+
+    @staticmethod
+    def _comparar_unir_ordem(listas):
+        prox = {}; inicio = None; vistos = set()
+        for lst in listas:
+            ant = None
+            for k in lst:
+                if k in vistos: ant = k; continue
+                vistos.add(k)
+                if ant is None: prox[k] = inicio; inicio = k
+                else: prox[k] = prox.get(ant); prox[ant] = k
+                ant = k
+        ordem = []; k = inicio
+        while k is not None: ordem.append(k); k = prox.get(k)
+        return ordem
+
+    def _comparar_planilha_diferencas(self, ws, tabelas):
+        nomes = [t[0] for t in tabelas]; dados = []
+        for nome, df, primeira in tabelas:
+            d = df.reset_index(); cols = [str(c) for c in d.columns[1:]]
+            linhas = []; cont = {}; mapa = {}
+            for row in d.itertuples(index=False, name=None):
+                v0 = row[0]
+                try: vazio = v0 is None or bool(pd.isna(v0))
+                except Exception: vazio = False
+                lab = "" if vazio else str(v0)
+                k = (lab, cont.get(lab, 0)); cont[lab] = k[1] + 1
+                linhas.append(k); mapa[k] = {cols[i]: row[i + 1] for i in range(len(cols))}
+            dados.append({"rot": primeira or str(d.columns[0]), "linhas": linhas, "cols": cols,
+                          "conj_cols": set(cols), "mapa": mapa})
+        ordem_l = self._comparar_unir_ordem([x["linhas"] for x in dados])
+        ordem_c = self._comparar_unir_ordem([x["cols"] for x in dados])
+        celulas = {}; lista = []; linhas_dif = set(); n_dif = 0
+        for k in ordem_l:
+            for cn in ordem_c:
+                vals = [x["mapa"][k][cn] if (k in x["mapa"] and cn in x["conj_cols"]) else None for x in dados]
+                aus = any(v is None for v in vals)
+                igual = (not aus) and all(self._comparar_iguais(vals[0], v) for v in vals[1:])
+                if not aus and not igual: n_dif += 1
+                if aus or not igual: linhas_dif.add(k); lista.append((k, cn, vals, aus))
+                celulas[(k, cn)] = (vals, aus, igual)
+        linhas_aus = [k for k in ordem_l if any(k not in x["mapa"] for x in dados)]
+        cols_aus = [c for c in ordem_c if any(c not in x["conj_cols"] for x in dados)]
+        AZUL, AMARELO, LARANJA, ROSA, TOTAL = "1F4E78", "FFEB9C", "F8CBAD", "FCE4D6", "FFF2CC"
+        ws.cell(row=1, column=1, value=_t("Comparação de tabulações")).font = Font(bold=True, size=14, color=AZUL)
+        ws.cell(row=2, column=1, value=_t("A mesma tabulação foi feita em cada arquivo, separadamente. Cada arquivo "
+                                          "tem a sua planilha; esta mostra onde os resultados são diferentes."))
+        ws.cell(row=3, column=1, value=_t("Arquivos comparados:")).font = Font(bold=True)
+        for j, nome in enumerate(nomes, start=2):
+            c = ws.cell(row=3, column=j, value=nome)
+            c.hyperlink = Hyperlink(ref=c.coordinate, location=f"'{nome}'!A1", display=nome)
+            c.font = Font(color="1565C0", underline="single")
+        partes = []
+        if n_dif: partes.append(_t("{1} célula(s) com valores diferentes").replace("{1}", f"{n_dif:,}".replace(",", ".")))
+        if linhas_aus: partes.append(_t("{1} linha(s) que não aparecem em todos os arquivos").replace("{1}", str(len(linhas_aus))))
+        if cols_aus: partes.append(_t("{1} coluna(s) que não aparecem em todos os arquivos").replace("{1}", str(len(cols_aus))))
+        iguais = not lista
+        if iguais:
+            texto = _t("Nenhuma diferença: as {1} tabulações são iguais.").replace("{1}", str(len(nomes)))
+            c = ws.cell(row=4, column=1, value="✓ " + texto); c.font = Font(bold=True, color="2E7D32")
+        else:
+            texto = "; ".join(partes)
+            c = ws.cell(row=4, column=1, value="⚠ " + _t("Diferenças encontradas: {1}.").replace("{1}", texto))
+            c.font = Font(bold=True, color="C00000")
+        legenda = ((AMARELO, _t("Diferente"), _t("os arquivos têm valores diferentes; a célula mostra o valor de cada um")),
+                   (LARANJA, _t("Ausente"), _t("a linha ou a coluna não existe em algum dos arquivos")),
+                   (ROSA, _t("Linha"), _t("linha com pelo menos uma diferença")))
+        for i, (cor, rot, expl) in enumerate(legenda):
+            c = ws.cell(row=6 + i, column=1, value=rot); c.fill = PatternFill("solid", fgColor=cor)
+            c.font = Font(bold=True, color="9C0006" if i < 2 else "000000")
+            ws.cell(row=6 + i, column=2, value=expl)
+        r0 = 10
+        cab = [dados[0]["rot"]] + ordem_c
+        for ci, txt in enumerate(cab, start=1):
+            c = ws.cell(row=r0, column=ci, value=_texto_planilha(txt))
+            c.fill = PatternFill("solid", fgColor=LARANJA if ci > 1 and txt in cols_aus else AZUL)
+            c.font = Font(color="9C0006" if ci > 1 and txt in cols_aus else "FFFFFF", bold=True)
+            c.alignment = Alignment(horizontal="center", vertical="center")
+        larg = {ci: len(str(t)) for ci, t in enumerate(cab, start=1)}
+        larg[1] = max(larg[1], len(_t("Arquivos comparados:")) + 1)
+        for i, k in enumerate(ordem_l):
+            r = r0 + 1 + i; tot = k[0] == "TOTAL"
+            c = ws.cell(row=r, column=1, value=_texto_planilha(k[0]))
+            if k in linhas_aus: c.fill = PatternFill("solid", fgColor=LARANJA); c.font = Font(bold=True, color="9C0006")
+            elif k in linhas_dif: c.fill = PatternFill("solid", fgColor=ROSA); c.font = Font(bold=True)
+            elif tot: c.fill = PatternFill("solid", fgColor=TOTAL); c.font = Font(bold=True)
+            larg[1] = max(larg[1], len(k[0]))
+            for j, cn in enumerate(ordem_c, start=2):
+                vals, aus, igual = celulas[(k, cn)]
+                c = ws.cell(row=r, column=j)
+                if igual:
+                    v = self._comparar_valor_planilha(vals[0])
+                    c.value = _texto_planilha(v)
+                    if isinstance(v, int) and not isinstance(v, bool): c.number_format = "#,##0"
+                    elif isinstance(v, float): c.number_format = "#,##0.00"
+                    if tot: c.fill = PatternFill("solid", fgColor=TOTAL); c.font = Font(bold=True)
+                    larg[j] = max(larg[j], len(self._comparar_valor_txt(vals[0])))
+                else:
+                    txt = " | ".join(f"{nomes[t]}: {self._comparar_valor_txt(v)}" for t, v in enumerate(vals))
+                    c.value = _texto_planilha(txt)
+                    c.fill = PatternFill("solid", fgColor=LARANJA if aus else AMARELO)
+                    c.font = Font(bold=True, color="9C0006")
+                    larg[j] = max(larg[j], len(txt))
+                c.alignment = Alignment(horizontal="right", vertical="center")
+        if lista:
+            r = r0 + len(ordem_l) + 3
+            ws.cell(row=r, column=1, value=_t("Lista das diferenças")).font = Font(bold=True, size=12, color=AZUL)
+            r += 1
+            cab2 = [dados[0]["rot"], _t("Coluna")] + nomes + [_t("Diferença (maior − menor)")]
+            for ci, txt in enumerate(cab2, start=1):
+                c = ws.cell(row=r, column=ci, value=_texto_planilha(txt))
+                c.fill = PatternFill("solid", fgColor=AZUL); c.font = Font(color="FFFFFF", bold=True)
+                c.alignment = Alignment(horizontal="center", vertical="center")
+                larg[ci] = max(larg.get(ci, 8), len(str(txt)))
+            for k, cn, vals, aus in lista:
+                r += 1
+                ws.cell(row=r, column=1, value=_texto_planilha(k[0]))
+                ws.cell(row=r, column=2, value=_texto_planilha(cn))
+                larg[2] = max(larg.get(2, 8), len(cn))
+                nums = []
+                for t, v in enumerate(vals):
+                    c = ws.cell(row=r, column=3 + t)
+                    if v is None:
+                        c.value = _t("ausente"); c.fill = PatternFill("solid", fgColor=LARANJA)
+                        c.font = Font(color="9C0006")
+                    else:
+                        pv = self._comparar_valor_planilha(v); c.value = _texto_planilha(pv)
+                        if isinstance(pv, int) and not isinstance(pv, bool): c.number_format = "#,##0"; nums.append(pv)
+                        elif isinstance(pv, float): c.number_format = "#,##0.00"; nums.append(pv)
+                        c.fill = PatternFill("solid", fgColor=AMARELO)
+                    c.alignment = Alignment(horizontal="right")
+                if len(nums) == len(vals) and nums:
+                    dif = max(nums) - min(nums)
+                    c = ws.cell(row=r, column=3 + len(vals), value=dif)
+                    c.number_format = "#,##0" if isinstance(dif, int) else "#,##0.00"
+                    c.font = Font(bold=True, color="9C0006")
+        for ci, w in larg.items():
+            ws.column_dimensions[get_column_letter(ci)].width = min(max(10, w + 3), 60)
+        ws.freeze_panes = f"B{r0 + 1}"
+        return {"iguais": iguais, "texto": texto, "celulas": n_dif, "linhas_ausentes": len(linhas_aus),
+                "colunas_ausentes": len(cols_aus)}
+
+    def _comparar_fim(self, st):
+        try: st["lbl"].config(text=_t("Gravando a comparação…")); st["janela"].update_idletasks()
+        except Exception: pass
+        tabelas = st.get("tabelas") or []
+        falhas = [r for r in st["resultados"] if not r[1]]
+        cam = st["saida"]["arquivo"]; gravado = None; resumo = None; erro = None
+        if tabelas:
+            try:
+                wb = st["wb"]
+                if "_tabwon_" in wb.sheetnames and len(wb.sheetnames) > 1: wb.remove(wb["_tabwon_"])
+                if len(tabelas) >= 2:
+                    ws = wb.create_sheet(title="Diferenças")
+                    resumo = self._comparar_planilha_diferencas(ws, tabelas)
+                    wb.active = len(wb.sheetnames) - 1
+                tmp = cam + ".tmp_tabwon"
+                wb.save(tmp); os.replace(tmp, cam)
+                self._registrar_baixado(cam); gravado = cam
+            except Exception as ex:
+                erro = str(ex); _log(f"Comparar tabulações: {ex}")
+                import traceback; _log(traceback.format_exc())
+        self._resultado_comparacao = resumo
+        linhas = []
+        if gravado:
+            linhas.append(_t("✓ {1} tabulação(ões) gravada(s) em {2}").replace("{1}", str(len(tabelas))).replace("{2}", gravado))
+            if resumo is None:
+                linhas.append(_t("Só uma tabulação foi concluída: não houve o que comparar."))
+            elif resumo["iguais"]:
+                linhas.append(_t("Nenhuma diferença: as {1} tabulações são iguais.").replace("{1}", str(len(tabelas))))
+            else:
+                linhas.append(_t("⚠ Diferenças encontradas: {1}.").replace("{1}", resumo["texto"]))
+                linhas.append(_t("Veja a última planilha, Diferenças."))
+        elif erro:
+            linhas.append(_t("Não foi possível gravar a comparação: {1}").replace("{1}", erro))
+        else:
+            linhas.append(_t("Nenhuma tabulação foi concluída; nada foi gravado."))
+        if falhas: linhas.append(_t("✖ {1} com problema:").replace("{1}", str(len(falhas))))
+        for n, _, m, _a in falhas: linhas.append(f"   • {n}: {str(m)[:200]}")
+        if st["cancelar"] and st["i"] < len(st["itens"]):
+            linhas.append(_t("Parado pelo usuário: {1} tabulação(ões) não executada(s).").replace(
+                "{1}", str(len(st["itens"]) - st["i"])))
+        self._resultado_lote = st["resultados"]
+        self._restaurar_tela_lote(st["saida"].get("estado_tela"))
+        try:
+            self.var_comparar_tabulacoes.set(True); self._ao_mudar_comparar()
+        except Exception: pass
+        for w_ in ("janela", "cobre"):
+            try: st[w_].destroy()
+            except Exception: pass
+        try: self.root.update_idletasks()
+        except Exception: pass
+        botoes = ([("📄 Abrir o arquivo", "arquivo"), ("📂 Abrir a pasta", "abrir")] if gravado else []) + [("✔ OK", "ok")]
+        alerta = bool(falhas or erro or not gravado or (resumo is not None and not resumo["iguais"]))
+        escolha = _dialogo("Comparar tabulações", "\n".join(linhas), botoes, "warning" if alerta else "info",
+                           None, 0, "ok")
+        if escolha == "abrir": self._abrir_pasta_lote(gravado)
+        elif escolha == "arquivo": self._abrir_arquivo_lote(gravado)
 
     def _abrir_arquivo_lote(self, cam):
         try:
@@ -21565,6 +21963,9 @@ class TabWonApp:
         if not self.def_data: p.append("• Selecionar um arquivo DEF"); return p
         if not self.lb_linhas.curselection(): p.append("• Selecionar uma variável em Linhas")
         if not self.lb_dbcs.curselection(): p.append("• Selecionar pelo menos um arquivo DBC")
+        elif (self._comparar_ativo() and not getattr(self, "_lote", None)
+              and len(self.lb_dbcs.curselection()) < 2):
+            p.append("• Comparar tabulações: selecione dois ou mais arquivos DBC")
         if getattr(self, "_dbcs_qtd_travada", None):
             n = len(self.lb_dbcs.curselection())
             if n != self._dbcs_qtd_travada:
@@ -22034,6 +22435,8 @@ class TabWonApp:
             messagebox.showerror("Seleções inválidas",
                 "Corrija antes de tabular:\n\n" + "\n".join(f"• {p}" for p in problemas))
             return
+        if self._comparar_ativo() and not getattr(self, "_lote", None):
+            self._iniciar_comparacao(); return
         atos_uniao = _unir_atos(self._atos_log_origem, self.ajustes_log)
         if atos_uniao:
             self._ajustes_para_aplicar = atos_uniao
@@ -24959,12 +25362,23 @@ class TabWonApp:
 
     def _cor_selecao_linha(self, it):
         try:
-            if "total" in (self.tree.item(it, "tags") or ()): return "#CCE5FF"
+            if "total" in (self.tree.item(it, "tags") or ()): return self._cor_selecao_total(self._dest_cor_fundo(it))
             fundo = self._dest_cor_fundo(it).lstrip("#")
             if len(fundo) != 6: return "#CCE5FF"
             base = (0xCC, 0xE5, 0xFF)
             return "#" + "".join(f"{b_ * int(fundo[i * 2:i * 2 + 2], 16) // 255:02X}" for i, b_ in enumerate(base))
         except Exception: return "#CCE5FF"
+
+    @staticmethod
+    def _cor_selecao_total(cor="#FFF2CC"):
+        try:
+            import colorsys
+            h_ = str(cor).lstrip("#")
+            if len(h_) != 6: return "#FFDE7A"
+            hh, ll, ss = colorsys.rgb_to_hls(*(int(h_[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+            r_, g_, b_ = colorsys.hls_to_rgb(hh, max(0.0, ll - 0.16), ss)
+            return "#" + "".join(f"{round(v * 255):02X}" for v in (r_, g_, b_))
+        except Exception: return "#FFDE7A"
 
     def _dest_cor_fundo(self, it):
         for tg in (self.tree.item(it, "tags") or ()):

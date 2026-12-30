@@ -13,6 +13,7 @@ if not exist "TabWon.py" ( echo Falta o TabWon.py nesta pasta. & call :pausar & 
 if not exist "TabWon_configs\TabWon_icos.ico" ( echo Falta TabWon_configs\TabWon_icos.ico & call :pausar & exit /b 1 )
 if not exist "loader\compilar_loader.bat" ( echo Falta a pasta loader com o compilar_loader.bat & call :pausar & exit /b 1 )
 for %%A in (AVISO.md README.md TabWon_LEIA-ME.txt) do if not exist "%%A" ( echo Falta o %%A nesta pasta. & call :pausar & exit /b 1 )
+if not exist "requisitos_compilacao.txt" ( echo Falta o requisitos_compilacao.txt nesta pasta. & call :pausar & exit /b 1 )
 if not exist "TabWonDBC\TabWonDBC.csproj" if not exist "TabWon_configs\TabWonDBC.exe" echo Atenção: não há a pasta TabWonDBC nem o TabWon_configs\TabWonDBC.exe ^(veja a seção 9 do README^).
 if not exist "%COMPILADO%" mkdir "%COMPILADO%"
 
@@ -21,7 +22,7 @@ set "PY=%COMPILADO%\venv\Scripts\python.exe"
 call :preparar_venv
 if errorlevel 1 ( call :pausar & exit /b 1 )
 "%PY%" -m pip install --upgrade pip
-"%PY%" -m pip install pandas duckdb pyarrow openpyxl matplotlib pillow pywin32 pyinstaller
+"%PY%" -m pip install -r requisitos_compilacao.txt
 if errorlevel 1 ( echo Falha ao instalar os pacotes. Confira a conexão com a internet e rode de novo. & call :pausar & exit /b 1 )
 
 if exist "%COMPILADO%\build" rmdir /s /q "%COMPILADO%\build"
